@@ -577,13 +577,16 @@ MOBILE_CSS = """
 /* the page title is enough on a phone; its action buttons sit in one row under it */
 
 /* bottom menu bar */
-.st-key-mnav { position:fixed !important; left:0; right:0; bottom:0; z-index:999990; height:74px; padding:6px 6px 12px;
+/* the side padding keeps the bar clear of the small badges Streamlit Cloud shows in the bottom corner,
+   and keeps the round Scan button in the middle of the screen */
+.st-key-mnav { position:fixed !important; left:0; right:0; bottom:0; z-index:999990; height:76px; padding:6px 58px 14px;
   background:var(--surface); border-top:1px solid var(--line); box-shadow:0 -6px 18px rgba(16,24,40,.06);
   display:flex !important; flex-wrap:nowrap !important; justify-content:space-around; align-items:center; gap:0 !important; }
 .st-key-mnav > div { flex:1 1 0 !important; width:auto !important; min-width:0 !important; }
 [class*="st-key-mnav_"] [data-testid="stPageLink-NavLink"] { flex-direction:column; gap:2px; padding:4px 0; background:transparent !important;
   border:0; justify-content:center; }
-[class*="st-key-mnav_"] [data-testid="stPageLink-NavLink"] p { font-size:0.66rem !important; font-weight:600; color:var(--muted); }
+[class*="st-key-mnav_"] [data-testid="stPageLink-NavLink"] p { font-size:0.62rem !important; font-weight:600; color:var(--muted);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
 [class*="st-key-mnav_"] [data-testid="stIconMaterial"] { font-size:1.45rem; color:var(--muted); }
 [class*="st-key-mnav_"][class*="_on"] p, [class*="st-key-mnav_"][class*="_on"] [data-testid="stIconMaterial"] { color:var(--brand) !important; }
 /* the round Scan button in the middle */
@@ -594,6 +597,8 @@ MOBILE_CSS = """
 [class*="st-key-mnav_scan"] button p { font-size:0 !important; }
 [class*="st-key-mnav_scan"] button [data-testid="stIconMaterial"] { font-size:1.7rem !important; color:#fff !important; margin:0 !important; }
 
+/* language switch on the left: on Streamlit Cloud the right side of the top bar has its own buttons */
+.st-key-langbar { left:10px !important; right:auto !important; }
 /* home */
 .m-top { display:flex; justify-content:space-between; align-items:center; margin:0.2rem 0 0.8rem; }
 .m-date { font-size:0.8rem; color:var(--muted); }

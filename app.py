@@ -479,7 +479,8 @@ def mobile_nav():
                         st.session_state[f"rc_view_{st.session_state.get('lang', 'en')}"] = "ocr"
                         st.switch_page(by_path["Receipts"])
                 continue
-            page = by_path.get(path) or (account_page if path == "Account" else None)
+            # the Home page is the default page, whose address is empty, so it is taken from the list directly
+            page = pages[0] if path == "dashboard" else by_path.get(path) or (account_page if path == "Account" else None)
             if page is None:
                 continue
             on = page.title == nav.title
