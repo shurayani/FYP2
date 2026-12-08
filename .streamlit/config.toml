@@ -1,32 +1,61 @@
-# IPECS theme (patch #20) - colours from Malaysian banknotes
-[theme]
-base = "light"
-primaryColor = "#0F7B6C"
-backgroundColor = "#EDF1F0"
-secondaryBackgroundColor = "#FFFFFF"
-textColor = "#16253D"
-linkColor = "#0F7B6C"
-borderColor = "#D3DCDA"
+# IPECS theme v5: a clean fintech look (white cards on a light grey page, one green brand colour, Inter for all
+# text, tabular numbers). Two themes (Streamlit 1.51+): Light / Dark / follow the device, in the app menu.
+
+[client]
+toolbarMode = "viewer"        # app menu shows only what users need (theme, rerun, print), no developer tools
+
+[theme]                       # shared by both themes
 showWidgetBorder = true
 baseRadius = "0.6rem"
 buttonRadius = "0.6rem"
-font = "Figtree:https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap"
-headingFont = "Bricolage Grotesque:https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&display=swap"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+headingFont = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
 codeFont = "IBM Plex Mono:https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&display=swap"
-headingFontSizes = ["2.1rem", "1.45rem", "1.12rem"]
-headingFontWeights = [800, 700, 700]
-redColor = "#C2412D"
-orangeColor = "#D9861C"
-greenColor = "#2E8B57"
-blueColor = "#2F6DB5"
-violetColor = "#6B46A3"
-dataframeHeaderBackgroundColor = "#F3F6F5"
-chartCategoricalColors = ["#0F7B6C", "#2F6DB5", "#D9861C", "#6B46A3", "#C2412D", "#4E9A3A", "#8A94A6"]
+headingFontSizes = ["1.75rem", "1.2rem", "1.02rem"]
+headingFontWeights = [700, 600, 600]
 
-[theme.sidebar]
-backgroundColor = "#16253D"
-secondaryBackgroundColor = "#22344F"
-textColor = "#E6EDF2"
-borderColor = "#2C4060"
-primaryColor = "#3FB8A4"
-linkColor = "#3FB8A4"
+[theme.light]
+primaryColor = "#0B6B4F"
+backgroundColor = "#EDF0F3"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#15191D"
+linkColor = "#0B6B4F"
+borderColor = "#E2E5E9"
+redColor = "#C2410C"
+orangeColor = "#D08A00"
+greenColor = "#0B6B4F"
+blueColor = "#2F6FA8"
+violetColor = "#6D5BB0"
+dataframeHeaderBackgroundColor = "#F1F3F5"
+chartCategoricalColors = ["#0B6B4F", "#E0A100", "#C2410C", "#2F6FA8", "#6D5BB0", "#5E9F3E", "#8A8F98", "#B5466B"]
+
+[theme.light.sidebar]
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#EDF0F3"
+textColor = "#2B3137"
+borderColor = "#E2E5E9"
+primaryColor = "#0B6B4F"
+linkColor = "#0B6B4F"
+
+[theme.dark]
+primaryColor = "#2FA77A"
+backgroundColor = "#0F1214"
+secondaryBackgroundColor = "#181D20"
+textColor = "#E8EAEC"
+linkColor = "#5CC59B"
+borderColor = "#2A3136"
+redColor = "#E07A4E"
+orangeColor = "#E8B23E"
+greenColor = "#3DBB8A"
+blueColor = "#6FA6D6"
+violetColor = "#A08BD8"
+dataframeHeaderBackgroundColor = "#1D2327"
+chartCategoricalColors = ["#3DBB8A", "#E8B23E", "#E07A4E", "#6FA6D6", "#A08BD8", "#8CC46A", "#A2A8B0", "#D9779A"]
+
+[theme.dark.sidebar]
+backgroundColor = "#13171A"
+secondaryBackgroundColor = "#181D20"
+textColor = "#DADDE0"
+borderColor = "#242A2E"
+primaryColor = "#2FA77A"
+linkColor = "#5CC59B"

@@ -32,6 +32,7 @@ def _category_monthly(df: pd.DataFrame, category_id: str, last_complete: str) ->
         return pd.DataFrame(columns=["ds", "y"])
     d["m"] = d["date"].dt.to_period("M")
     g = d.groupby("m")["amount"].sum()
+    # months with no spending must appear as 0, otherwise Prophet would think they never existed
     full = pd.period_range(g.index.min(), pd.Period(last_complete), freq="M")
     g = g.reindex(full, fill_value=0.0)
     return pd.DataFrame({"ds": g.index.to_timestamp(), "y": g.values})
@@ -41,6 +42,9 @@ def prophet_forecast(series: pd.DataFrame, periods: int):
     """Fit Prophet on monthly totals and return (yhat, lower, upper) for the last future month."""
     from prophet import Prophet
     logging.getLogger("cmdstanpy").setLevel(logging.WARNING)     # silence per-fit INFO chatter
+    # Seasonality is off: with at most 12 monthly points Prophet cannot learn a yearly pattern, and weekly/daily
+    # patterns do not exist in monthly totals. What is left = trend (+ uncertainty).
+    # interval_width=0.8 -> 80 % interval: the real amount should fall between lower and upper 8 times out of 10.
     m = Prophet(yearly_seasonality=False, weekly_seasonality=False, daily_seasonality=False,
                 interval_width=0.8)
     m.fit(series)
@@ -60,13 +64,31 @@ def generate_forecasts(user_id) -> dict:
     last_complete = analytics.add_months(analytics.month_str(date.today()), -1)
     for _, cat in df[["category_id", "category_name"]].drop_duplicates().iterrows():
         series = _category_monthly(df, cat["category_id"], last_complete)
-        if len(series) < MIN_MONTHS_FOR_FORECAST or series["y"].sum() <= 0:
+        if len(series) < MIN_MONTHS_FOR_FORECAST or series["y"].sum() <= 0:   # too little history -> skipped
             skipped.append(cat["category_name"])
             continue
-        yhat, lo, hi = prophet_forecast(series, 2)       # last complete month -> this month -> target month
+        yhat, lo, hi = prophet_forecast(series, 2)       # last complete month -> this month -> target month   # periods=2: last complete month -> this month -> NEXT month
         db.save_forecast(user_id, cat["category_id"], target, yhat, lo, hi)
         saved += 1
-    return {"saved": saved, "skipped": skipped, "target": target}
+    # Recurring bills are known costs: next month cannot be lower than the active bills of a category.
+    # Example: rent RM 230 every month, but Prophet has too little Rent history -> the forecast for Rent is RM 230.
+    bills = [b for b in db.get_bills(user_id) if b["status"] == "active"]
+    by_cat = {}
+    for b in bills:
+        by_cat.setdefault(b["category_id"], [b["category_name"], 0.0])[1] += float(b["amount"])
+    current = {f["category_id"]: f for f in db.get_forecasts(user_id, target)}
+    from_bills = []
+    for cid, (name, amt) in by_cat.items():
+        f = current.get(cid)
+        if f is None:
+            db.save_forecast(user_id, cid, target, amt, amt, amt)
+            saved += 1
+            skipped = [x for x in skipped if x != name]
+        elif f["forecast_amount"] < amt or (f["confidence_lower"] or 0) < amt:
+            db.save_forecast(user_id, cid, target, max(f["forecast_amount"], amt), max(f["confidence_lower"] or 0, amt),
+                             max(f["confidence_upper"] or 0, amt))
+        from_bills.append((name, amt))
+    return {"saved": saved, "skipped": skipped, "target": target, "from_bills": from_bills}
 
 
 def forecast_summary(user_id, month: str) -> dict:

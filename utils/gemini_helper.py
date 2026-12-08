@@ -42,8 +42,10 @@ def _call(parts, json_mode=False, timeout=None):
         raise NetworkError("GEMINI_API_KEY is not set")
     body = {"contents": [{"parts": parts}]}
     if json_mode:
-        body["generationConfig"] = {"responseMimeType": "application/json", "temperature": 0}
+        body["generationConfig"] = {"responseMimeType": "application/json", "temperature": 0}   # JSON only; temperature 0 = same answer every time
     # busy (5xx): wait and try the same model once more; still busy or out of quota: the backup model, if set
+    # Retry plan: busy (HTTP 5xx) -> wait 1.5 s and try the same model again; quota (HTTP 429) -> skip straight to
+    # the backup model (GEMINI_FALLBACK_MODEL, e.g. gemini-2.5-flash-lite) if one is set.
     plan = [GEMINI_MODEL, GEMINI_MODEL]
     if GEMINI_FALLBACK_MODEL and GEMINI_FALLBACK_MODEL != GEMINI_MODEL:
         plan.append(GEMINI_FALLBACK_MODEL)
@@ -63,6 +65,7 @@ def _call(parts, json_mode=False, timeout=None):
             raise NetworkError("could not connect to the Gemini server")
         if r.status_code not in (429, 500, 502, 503, 504):
             break
+    # Turn HTTP errors into three exception types. extract_receipt() catches all three and tells the user to use the Manual Data Form.
     if r.status_code == 200:
         pass
     elif r.status_code == 429:

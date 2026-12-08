@@ -10,8 +10,6 @@ call .venv\Scripts\activate.bat
 python -m pip install --upgrade pip
 echo Installing core requirements...
 pip install -r requirements.txt || goto :err
-echo Installing PaddleOCR (offline OCR engine, large download)...
-pip install -r requirements-ocr.txt || echo [WARNING] PaddleOCR install failed - IPECS still runs; use Gemini or manual entry.
 if not exist .env copy .env.example .env >nul
 python training\train_model.py
 echo.

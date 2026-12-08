@@ -1,4 +1,4 @@
-"""Installable app (Progressive Web App) support - patch #13.
+"""Installable app (Progressive Web App) support.
 
 * register_routes(): Streamlit only serves its own files, but an installable app needs /manifest.json, /sw.js and
   the icons at the ROOT of the site. This adds those few routes to the web server Streamlit is already running
@@ -31,6 +31,13 @@ _FILES = {                                     # the ONLY files served (no other
 _component = (components.declare_component("pwa_install", path=str(_COMP_DIR))
               if (_COMP_DIR / "index.html").exists() else None)
 _routes_ok = False
+
+
+def _is_dark():
+    try:
+        return st.context.theme.type == "dark"
+    except Exception:
+        return False
 
 
 def register_routes() -> bool:
@@ -90,4 +97,4 @@ def install_box():
         "http_steps": t("This link is not secure (http://), so the phone can only add a shortcut: open the browser menu (the three dots) and choose 'Add to Home screen'. For the full app, open the https:// link shown by start_phone.py --tunnel."),
         "cancelled": t("Installation was cancelled. You can press the button again."),
     }
-    _component(routes=routes, dark=bool(st.session_state.get("dark_mode")), s=strings, key="pwa_install", default=None)
+    _component(routes=routes, dark=_is_dark(), s=strings, key="pwa_install", default=None)

@@ -1,4 +1,4 @@
-"""Receipt images in Supabase Storage (patch #16).
+"""Receipt images in Supabase Storage.
 
 Records (receipts table) were already synchronised; this module synchronises the image FILES.
 * upload(rel_path)    : copy one local image to the private bucket

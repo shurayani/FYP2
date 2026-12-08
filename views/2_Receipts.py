@@ -6,28 +6,30 @@ from datetime import date
 import pandas as pd
 import streamlit as st
 
-from src import analytics, classifier, db_manager as db, ocr_module, preprocessor, receipt_manager
+from src import analytics, classifier, db_manager as db, ocr_module, personal, preprocessor, receipt_manager
 from utils import ui
 from utils.config import LOW_CONFIDENCE_THRESHOLD
 from utils.i18n import t
 
 user = ui.require_login()
 uid = user["id"]
-st.title(f"{t('Receipt & Transaction Entry')}")
+ui.page_header(t("Receipts"), t("Scan a receipt and IPECS reads the shop, date, total and every item. No receipt? Use manual entry."),
+               ratio=None)
 ui.budget_banner(uid)
 
 cats = ui.category_map(uid)                       # {label: id}
 labels = list(cats.keys())
 id_to_label = {v: k for k, v in cats.items()}
 
-_view = ui.view_switcher("rc_view", {"ocr": t("OCR Receipt Upload"), "manual": t("Manual Data Form"),
-                                      "gallery": t("Receipt Gallery")}, "ocr")
+_view = ui.view_switcher("rc_view", {"ocr": t("Scan receipt"), "manual": t("Manual entry"),
+                                      "gallery": t("Saved receipts")}, "ocr")
 
 
 def _category_index(cat_id):
     return labels.index(id_to_label[cat_id]) if cat_id in id_to_label else 0
 
 
+# Helpers used only on this page (they use cats / labels defined above).
 def split_section(key, total, default_label, initial_rows=None):
     """Optional 'split across several categories' editor.
     initial_rows = suggested [(category_label, amount), ...] (e.g. from Gemini); the box is then pre-ticked.
@@ -78,8 +80,12 @@ def item_editor(key, items, total, default_label):
         "category": [ui.cat_label(i["category"]) if i["category"] and ui.cat_label(i["category"]) in cats else default_label
                      for i in items]})
     def _note(i):
+        if i.get("remembered"):
+            return t("Same as last time")
         if i.get("model_filled"):
             return t("Set by the model")
+        if i.get("model_chosen") and i.get("gemini_category"):
+            return t("Gemini suggested {c}", c=ui.cat_label(i["gemini_category"]))
         mc = i.get("model_category")
         if mc and i.get("category") and mc != i["category"]:
             return t("Model suggests {c}", c=ui.cat_label(mc))
@@ -136,8 +142,8 @@ def item_editor(key, items, total, default_label):
 # ------------------------------------------------------------------------- OCR upload
 if _view == "ocr":
     online = ui.online_status()
-    st.caption(t("Gemini AI is used when online; PaddleOCR is used automatically when offline or if Gemini fails.")
-               + "  " + ((":green[●] " + t("Online")) if online else (":red[●] " + t("Offline"))))
+    st.caption(t("Receipts are read by Gemini AI and need an internet connection. Offline, use Manual entry.")
+               + "  " + (t("You are online.") if online else t("You are offline.")))
     source = st.radio(t("Image source"), [t("Upload file"), t("Take a photo")], horizontal=True)
     img_file = (st.file_uploader(t("Receipt image (JPEG or PNG, up to 10 MB)"), type=["jpg", "jpeg", "png"])
                 if source == t("Upload file") else st.camera_input(t("Take a photo of the receipt")))
@@ -155,9 +161,19 @@ if _view == "ocr":
                 with st.spinner(t("Reading receipt...")):
                     try:
                         mine = db.get_categories(uid)
-                        res = ocr_module.extract_receipt(data, categories=[c["category_name"] for c in mine])
-                        cat_name, conf = classifier.predict_with_confidence(res["merchant"])
-                        res["category_id"] = db.category_uuid(cat_name)
+                        # 1. Gemini reads the receipt  2. merchant model guesses the category  3. items decide it when available
+                        names = [c["category_name"] for c in mine]
+                        res = ocr_module.extract_receipt(data, categories=names)
+                        # personal memory: the user's own earlier choices beat the general model (src/personal.py)
+                        res["items"] = personal.apply_item_memory(uid, res.get("items"), names)
+                        mem = personal.merchant_memory(uid, res["merchant"])
+                        if mem:
+                            cat_name, conf = mem["name"], 1.0
+                            res["remembered_shop"] = mem
+                            res["category_id"] = mem["id"]
+                        else:
+                            cat_name, conf = classifier.predict_with_confidence(res["merchant"])
+                            res["category_id"] = db.category_uuid(cat_name)
                         res["confidence"] = conf
                         res["suggestion"] = preprocessor.suggest_split(res.get("items"), res["amount"], cat_name)
                         sug = res["suggestion"]
@@ -170,16 +186,33 @@ if _view == "ocr":
                     except ocr_module.NotAReceipt as e:
                         st.session_state.pop("ocr_result", None)
                         st.warning(t(str(e)))
+                    except ocr_module.ScanUnavailable as e:
+                        st.session_state.pop("ocr_result", None)
+                        st.session_state["_scan_unavailable"] = str(e)
                     except Exception as e:
                         st.session_state.pop("ocr_result", None)
                         st.error(f"{t('Extraction failed')}: {e}")
+
+    if st.session_state.get("_scan_unavailable"):
+        st.warning(t(st.session_state["_scan_unavailable"]))
+        if st.button(t("Use manual entry")):
+            st.session_state.pop("_scan_unavailable", None)
+            st.session_state["_view_rc_view"] = "manual"
+            for k in [k for k in st.session_state if k.startswith("rc_view_")]:
+                del st.session_state[k]               # let the section buttons show the new choice
+            st.rerun()
 
     res = st.session_state.get("ocr_result")
     if res:
         k = res.get("uid", "0")
         st.divider()
-        engine_label = "Gemini AI" if res["engine"] == "gemini" else "PaddleOCR"
-        st.success(f"{t('Extracted with')}: **{engine_label}** ({res['seconds']} s)")
+        st.success(f"{t('Extracted with')}: **Gemini AI** ({res['seconds']} s)")
+        n_rem = sum(1 for i in (res.get("items") or []) if i.get("remembered"))
+        if res.get("remembered_shop") or n_rem:
+            st.info(t("IPECS used your earlier choices: {shop}{items}",
+                      shop=(t("this shop was {c} {n} time(s) before. ", c=ui.cat_label(res["remembered_shop"]["name"]),
+                              n=res["remembered_shop"]["times"]) if res.get("remembered_shop") else ""),
+                      items=(t("{n} item(s) categorised like last time.", n=n_rem) if n_rem else "")))
         if res.get("note"):
             st.info(res["note"])
         if not res.get("complete"):
@@ -189,12 +222,10 @@ if _view == "ocr":
         sug = res.get("suggestion")
         items = res.get("items") or []
         if items:
-            if res.get("engine") == "gemini":
-                st.info(t("Gemini read the items on this receipt. Each item has its own category - please review them."))
-            else:
-                st.warning(t("The items were read offline from the OCR text. This is less reliable - please check every row."))
+            st.info(t("Gemini read the items on this receipt. Each item has its own category - please review them."))
         st.caption(t("Please check and correct the values before saving."))
 
+        # CONFIRMATION FORM: the user checks and corrects what was read before anything is saved (FR04)
         merchant = st.text_input(t("Merchant"), value=res["merchant"], key=f"cf_m_{k}")
         c1, c2 = st.columns(2)
         tx_date = c1.date_input(t("Date"), value=res["date"], key=f"cf_d_{k}")
@@ -216,6 +247,7 @@ if _view == "ocr":
             rows, split_ok = split_section(f"cf_{k}", amount, default_label, initial)
             if rows is None:
                 cat_label = st.selectbox(t("Category"), labels, index=_category_index(res["category_id"]), key=f"cf_c_{k}")
+        ui.new_category_box(uid, "rc")          # a missing category can be created here (also on mobile)
         c3, c4 = st.columns(2)
         save = c3.button(t("Confirm and save"), type="primary", key=f"cf_save_{k}")
         cancel = c4.button(t("Discard"), key=f"cf_cancel_{k}")
@@ -227,7 +259,9 @@ if _view == "ocr":
                 st.error(t("Please fix the items so they add up to the receipt total."))
             elif not use_items and rows is not None and not split_ok:
                 st.error(t("The split amounts must add up exactly to the total."))
-            else:
+            elif ui.budget_gate(uid, [(cats[l], a) for l, a in (groups if use_items else
+                                      (rows if rows is not None else [(cat_label, amount)]))], tx_date, "scan"):
+                # SAVE: image file -> receipt row -> one transaction per category (+ item rows) -> re-check anomalies
                 rel = receipt_manager.save_image(uid, res["file_name"], res["data"])
                 rid = db.add_receipt(uid, rel, res["file_name"], res["raw_text"], res["engine"])
                 if use_items:
@@ -274,6 +308,7 @@ if _view == "manual":
     rows, split_ok = split_section(f"man_{n}", amount, guess)
     if rows is None:
         cat_choice = st.selectbox(t("Category"), [auto] + labels, key=f"man_c_{n}")
+    ui.new_category_box(uid, "rc")              # a missing category can be created here (also on mobile)
     go = st.button(t("Save transaction"), type="primary", key=f"man_save_{n}")
     if go:
         if not merchant.strip() or amount <= 0:
@@ -281,19 +316,27 @@ if _view == "manual":
         elif rows is not None and not split_ok:
             st.error(t("The split amounts must add up exactly to the total."))
         else:
-            low_conf = False
+            low_conf, cid = False, None
+            if rows is None:
+                if cat_choice == auto:
+                    mem = personal.merchant_memory(uid, merchant)          # the user's own earlier choice first
+                    if mem:
+                        cid = mem["id"]
+                    else:
+                        cat_name, conf = classifier.predict_with_confidence(merchant)
+                        cid, low_conf = db.category_uuid(cat_name), conf < LOW_CONFIDENCE_THRESHOLD
+                else:
+                    cid = cats[cat_choice]
+                if cid not in id_to_label:                    # predicted category missing/deleted -> first available
+                    cid = list(cats.values())[0]
+            parts = [(cats[l], a) for l, a in rows] if rows is not None else [(cid, amount)]
+            if not ui.budget_gate(uid, parts, tx_date, "manual"):
+                st.stop()                                 # first press over budget: warning shown, nothing saved
             if rows is not None:
                 for label, amt in rows:
                     db.add_transaction(uid, merchant, tx_date, amt, cats[label], is_manual=True)
                 text = t("{n} transactions saved.", n=len(rows)) if len(rows) > 1 else t("Transaction saved.")
             else:
-                if cat_choice == auto:
-                    cat_name, conf = classifier.predict_with_confidence(merchant)
-                    cid, low_conf = db.category_uuid(cat_name), conf < LOW_CONFIDENCE_THRESHOLD
-                else:
-                    cid = cats[cat_choice]
-                if cid not in id_to_label:                    # predicted category missing/deleted -> first available
-                    cid = list(cats.values())[0]
                 db.add_transaction(uid, merchant, tx_date, amount, cid, is_manual=True,
                                    predicted_category_id=cid if cat_choice == auto else None)
                 text = f"{t('Transaction saved.')} {t('Category')}: {id_to_label[cid]}"
@@ -306,11 +349,15 @@ if _view == "manual":
 if _view == "gallery":
     receipts = db.get_receipts(uid)
     if not receipts:
-        st.info(t("No receipts uploaded yet."))
+        st.markdown(ui.empty(t("No receipts saved yet."), t("Scanned receipts appear here with their photo.")),
+                    unsafe_allow_html=True)
     cols = st.columns(3)
     for i, r in enumerate(receipts):
         with cols[i % 3]:
-            with st.container(border=True):
+            with st.container(key=f"card_rc_{r['id']}"):
+                if r["tx_count"]:
+                    st.markdown(ui.row_html("", r["tx_merchant"], ui.local_time(r["upload_date"], False),
+                                            ui.money(r["tx_amount"]), flat=True), unsafe_allow_html=True)
                 img = receipt_manager.read_image_bytes(r["file_path"])
                 try:
                     if not img:
@@ -318,11 +365,9 @@ if _view == "gallery":
                     st.image(img, width="stretch")
                 except Exception:                                # missing or corrupt image file
                     st.caption(t("Image file not found on this device."))
-                st.caption(f"{t('Uploaded')}: {ui.local_time(r['upload_date'], False)} · {r['ocr_engine'] or '—'}")
-                if r["tx_count"]:
-                    label = t("Linked transaction") if r["tx_count"] == 1 else f"{t('Linked transactions')} ({r['tx_count']})"
-                    st.caption(f"{label}: {r['tx_merchant']} · {ui.money(r['tx_amount'])}")
-                with st.expander(t("Replace / delete")):
+                if r["tx_count"] > 1:
+                    st.caption(t("Saved as {n} transactions (one per category).", n=r["tx_count"]))
+                with st.popover(t("Replace or delete"), width="stretch"):
                     new_img = st.file_uploader(t("New image"), type=["jpg", "jpeg", "png"], key=f"rep_{r['id']}")
                     if new_img and st.button(t("Replace image"), key=f"repbtn_{r['id']}"):
                         d = new_img.getvalue()

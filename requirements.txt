@@ -1,5 +1,5 @@
 # Core (everything except the offline OCR engine)
-streamlit>=1.50,<2
+streamlit>=1.51,<2
 plotly>=5.18
 pandas>=2.0
 numpy>=1.26
@@ -12,3 +12,4 @@ python-dotenv>=1.0
 prophet>=1.1.5
 supabase>=2.0
 reportlab>=4.0
+openpyxl>=3.1

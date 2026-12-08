@@ -6,14 +6,17 @@ import bcrypt
 
 from src import db_manager as db
 
-EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")   # something@something.something, no spaces
 
 
 def hash_password(password: str) -> str:
+    """bcrypt with a random salt: the same password gives a different hash each time, and the hash cannot be
+    turned back into the password. Only the hash is stored."""
     return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
 
 def verify_password(password: str, hashed: str) -> bool:
+    """bcrypt re-hashes the typed password with the salt stored inside the hash and compares."""
     try:
         return bcrypt.checkpw(password.encode("utf-8"), hashed.encode("utf-8"))
     except (ValueError, TypeError):
@@ -38,7 +41,7 @@ def register(username, email, password, confirm):
         return False, "Passwords do not match."
     if db.username_exists(username):
         return False, "That username is already taken."
-    remote_user_taken, remote_email_taken = _remote_taken(username, email)      # used on another device (patch #28)
+    remote_user_taken, remote_email_taken = _remote_taken(username, email)      # used on another device
     if remote_user_taken:
         return False, "That username is already taken."
     if remote_email_taken:
@@ -95,7 +98,7 @@ def set_active(user_id, active: bool):
     db.update_user(user_id, is_active=int(active))
 
 
-# ---------------------------------------------------------------- accounts created on another device (patch #28)
+# ---------------------------------------------------------------- accounts created on another device
 def _remote_client():
     """Supabase client when Supabase is configured and this device is online, else None (never raises)."""
     try:
@@ -153,3 +156,13 @@ def _fetch_account(username, password, local):
     except Exception:
         return None
     return db.get_user_by_username(username)
+
+
+def reset_password(user_id) -> str:
+    """Admin action: give the user a new random temporary password (shown once to the admin) and return it.
+    The user logs in with it and changes it on the Account page."""
+    import secrets
+    temp = secrets.token_urlsafe(6)[:8]
+    db.update_user(user_id, password=hash_password(temp))
+    return temp
+

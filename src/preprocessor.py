@@ -8,7 +8,8 @@ MONTHS = {m: i for i, m in enumerate(
 # Malay month abbreviations that differ from English
 MONTHS.update({"mei": 5, "ogo": 8, "okt": 10, "dis": 12, "ogos": 8})
 
-AMOUNT = r"(?:RM|MYR)?\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})|[0-9]+\.[0-9]{1,2})"
+AMOUNT = r"(?:RM|MYR)?\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})|[0-9]+\.[0-9]{1,2})"   # optional RM/MYR, then 1,234.50 or 12.50 (2 decimals)
+# Checked in this order: 'grand total' before 'total', so the most specific line wins.
 TOTAL_KEYS = ["grand total", "total amount", "amount due", "total due", "jumlah besar", "jumlah",
               "total", "amount", "net total", "nett", "bayar", "cash", "tunai"]
 SKIP_LINE = re.compile(r"(receipt|resit|invoice|tax|gst|sst|tel|phone|fax|www\.|http|reg|co\.?\s*no|"
@@ -23,7 +24,8 @@ def _to_float(txt):
 
 
 def parse_amount(text: str):
-    """Pick the total: prefer lines containing TOTAL / JUMLAH keywords, else the largest RM amount."""
+    """Pick the total: prefer lines containing TOTAL / JUMLAH keywords, else the largest RM amount.
+    'SUBTOTAL' is skipped ("sub" just before the keyword); the amount may be printed on the next line."""
     lines = [l.strip() for l in text.splitlines() if l.strip()]
     for key in TOTAL_KEYS:
         for i, line in enumerate(lines):
@@ -41,6 +43,7 @@ def parse_amount(text: str):
 
 def parse_date(text: str):
     """Recognise DD/MM/YYYY, DD-MM-YYYY, YYYY-MM-DD and DD MONTH YYYY."""
+    # Day first (DD/MM/YYYY) because Malaysian receipts print the day first; a 2-digit year 26 becomes 2026.
     for m in re.finditer(r"\b(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})\b", text):
         d, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
         y = y + 2000 if y < 100 else y
@@ -75,7 +78,7 @@ def parse_merchant(text: str):
 
 
 def parse_fields(text: str) -> dict:
-    """Parse raw OCR text (PaddleOCR path)."""
+    """Parse plain receipt text with regular expressions (merchant, date, total). Used by the tests."""
     return finalize({"merchant": parse_merchant(text or ""), "date": parse_date(text or ""),
                      "amount": parse_amount(text or "")})
 
@@ -153,6 +156,7 @@ def suggest_split(items, total, fallback_category):
     diff = round(total - round(sum(groups.values()), 2), 2)
     adjusted = False
     if abs(diff) > 0.005:                       # tax / rounding / discount not listed as items
+        # a difference above 25 % of the total means the items were not read properly -> do not suggest a split
         if abs(diff) / total > 0.25:
             return None
         biggest = max(groups, key=groups.get)
@@ -162,66 +166,3 @@ def suggest_split(items, total, fallback_category):
             return None
     rows = sorted(groups.items(), key=lambda kv: -kv[1])
     return {"rows": [(c, round(a, 2)) for c, a in rows], "adjusted": adjusted}
-
-
-# ---------------------------------------------------------------- offline line items (best effort)
-_ITEM_SKIP = re.compile(
-    r"(total|jumlah|cash|tunai|change|baki|balance|tax|gst|sst|service|rounding|pembundaran|discount|diskaun|"
-    r"\bdisc\b|voucher|card|debit|credit|visa|master|approval|auth|rrn|terminal|merchant|batch|receipt|invoice|"
-    r"item\(s\)|qty|quantity|\btel\b|phone|www|thank|terima kasih|points?|member|ewallet|\bqr\b|amount|\bdue\b|"
-    r"paid|bayar|nett|operator|cashier|\bedc\b|date|time|tarikh|host|trace|signature|contactless)", re.I)
-
-
-def _split_tail(line):
-    """Peel qty / 'x' / unit price / line total off the END of a line -> (name, [prices])."""
-    toks = line.split()
-    prices = []
-    while toks:
-        tok = toks[-1]
-        if re.fullmatch(r"(?:RM)?\d{1,5}\.\d{2}", tok, re.I):
-            prices.insert(0, float(re.sub(r"(?i)rm", "", tok)))
-            toks.pop()
-        elif prices and re.fullmatch(r"[xX@]|\d{1,3}[xX]?|RM", tok, re.I):
-            toks.pop()
-        else:
-            break
-    return " ".join(toks), prices
-
-
-def parse_items(text, total):
-    """Best-effort line items from OCR text. Returns [{'name','amount','category': None}] or [] when the
-    items do not add up to the receipt total (within 25 %), so a bad parse never reaches the user."""
-    if not text or not total or total <= 0:
-        return []
-    lines = [l.strip() for l in text.splitlines() if l.strip()]
-    found = []
-    i = 0
-    while i < len(lines):
-        line = lines[i]
-        i += 1
-        if _ITEM_SKIP.search(line):
-            continue
-        name, prices = _split_tail(line)
-        letters = len(re.findall(r"[A-Za-z]", name))
-        if prices and letters >= 3:
-            found.append((name, prices[-1]))
-        elif not prices and letters >= 3 and i < len(lines) and not _ITEM_SKIP.search(lines[i]):
-            code, p2 = _split_tail(lines[i])             # name on one line, 'CODE qty x price total' on the next
-            if p2 and len(re.findall(r"[A-Za-z]", code)) < 3:
-                found.append((name, p2[-1]))
-                i += 1
-
-    def close(items):
-        s = sum(a for _, a in items)
-        return bool(items) and abs(total - s) / total <= 0.25
-
-    if len(found) > 1 and not close(found):             # drop lines that just echo the total (e.g. 'EDC RM 19.90')
-        found = [(n, a) for n, a in found if abs(a - total) > 0.005]
-    if not close(found):
-        return []
-    out = []
-    for n, a in found:
-        n = re.sub(r"^\d+\s*[xX]?\s+", "", n).strip()[:60]
-        if len(re.findall(r"[A-Za-z]", n)) >= 3 and a > 0:
-            out.append({"name": n, "amount": round(a, 2), "category": None})
-    return out if close([(x["name"], x["amount"]) for x in out]) else []

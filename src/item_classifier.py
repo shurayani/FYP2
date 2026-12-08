@@ -55,9 +55,14 @@ def predict(name: str, allowed=None):
 
 def classify_items(items, allowed=None):
     """Add the model's opinion to every item (dicts with name / amount / category).
-    * category missing  -> filled by the model when it is confident         (model_filled = True)
-    * category present but the model disagrees confidently -> kept, model_category is stored for the UI
-    Names that are only a code/number are never classified."""
+    * category missing                         -> filled by the model when it is confident   (model_filled = True)
+    * Gemini's category differs and the model is confident -> the MODEL's category is used, Gemini's is kept in
+      gemini_category and shown as a note (model_chosen = True). Reason: the model is trained on the IPECS
+      category definitions (e.g. packaged snacks = Groceries), while Gemini uses its own; on 191 real receipt
+      items this rule gave 79.6% correct categories, against 74.3% for Gemini alone and 77.5% for the model alone.
+    * model not confident -> Gemini's category stays (Gemini knows unfamiliar products such as an earphone).
+    Names that are only a code/number are never classified. The user's own earlier choice (src/personal.py) is
+    applied after this and always wins."""
     if not items or not _ensure():
         return items
     for it in items:
@@ -70,4 +75,8 @@ def classify_items(items, allowed=None):
         if not it.get("category"):
             it["category"] = cat
             it["model_filled"] = True
+        elif it["category"] != cat:
+            it["gemini_category"] = it["category"]
+            it["category"] = cat
+            it["model_chosen"] = True
     return items

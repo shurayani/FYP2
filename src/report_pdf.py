@@ -1,4 +1,4 @@
-"""Monthly spending report as a PDF (patch #23). Uses reportlab; the data comes from analytics.build_report()."""
+"""Monthly spending report as a PDF. Uses reportlab; the data comes from analytics.build_report()."""
 from datetime import datetime
 from io import BytesIO
 
@@ -9,13 +9,13 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from reportlab.graphics.shapes import Drawing, Rect, String
 
-NAVY = colors.HexColor("#16253D")
-TEAL = colors.HexColor("#0F7B6C")
+NAVY = colors.HexColor("#1F2A24")
+TEAL = colors.HexColor("#0B6B4F")
 MUTED = colors.HexColor("#5B6B7F")
 LINE = colors.HexColor("#D3DCDA")
 MIST = colors.HexColor("#EDF1F0")
 RED = colors.HexColor("#C2412D")
-CHART = ["#0F7B6C", "#2F6DB5", "#D9861C", "#6B46A3", "#C2412D", "#4E9A3A", "#8A94A6", "#16253D"]
+CHART = ["#0B6B4F", "#D08A00", "#C2410C", "#3F6F8F", "#6E5A8E", "#7E9A4E", "#9A917E", "#1F2A24"]
 
 
 def _txt(s) -> str:

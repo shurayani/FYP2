@@ -1,4 +1,4 @@
-"""Cloud hosting mode (patch #14) - used ONLY when the setting IPECS_CLOUD = "1" is present
+"""Cloud hosting mode - used ONLY when the setting IPECS_CLOUD = "1" is present
 (Streamlit Community Cloud secrets). The cloud server's disk is temporary, so Supabase is used as the
 permanent copy:
   * push_now(user_id) : send pending changes to Supabase right after they happen
@@ -77,7 +77,8 @@ def restore_all() -> dict:
                 continue
             for r in _all_rows(table):
                 if table == "categories" and r.get("is_system"):
-                    continue                                   # the 7 system categories already exist locally
+                    db.apply_remote_row("categories", r)      # shared categories (built-in + admin-created)
+                    continue
                 owner = r["id"] if table == "users" else r.get("user_id")
                 if not owner or owner == db.ADMIN_ID:
                     continue

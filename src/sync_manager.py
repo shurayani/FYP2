@@ -51,6 +51,7 @@ def check_connection():
 
 def resolve(local: dict, remote: dict):
     """Last-write-wins on updated_at. Returns (winner_row, 'local' | 'remote')."""
+    # ISO timestamps with the same format compare correctly as text: '2026-10-05T10:00' > '2026-10-04T23:59'
     if (remote.get("updated_at") or "") > (local.get("updated_at") or ""):
         return remote, "remote"
     return local, "local"
@@ -61,29 +62,26 @@ def _remote_row(table, record_id):
     return res.data[0] if res.data else None
 
 
-_system_categories_ok = False
-
-
 def ensure_remote_system_categories():
-    """System categories must exist in Supabase for the foreign keys (e.g. 'Shopping', added in patch #21)."""
-    global _system_categories_ok
-    if _system_categories_ok:
-        return
-    have = {r["id"] for r in (get_client().table("categories").select("id").eq("is_system", 1).execute().data or [])}
-    ts = db.now()
-    for name in db.SYSTEM_CATEGORIES:
-        cid = db.category_uuid(name)
-        if cid not in have:
-            get_client().table("categories").upsert(dict(id=cid, category_name=name, is_system=1, user_id=None,
-                                                         updated_at=ts, is_deleted=0)).execute()
-    _system_categories_ok = True
+    """System (shared) categories must match on every device: the 8 built-in ones and any the admin created.
+    Push local system categories that Supabase lacks or has older, then copy remote ones this device lacks or
+    has older. Needed for the foreign keys (a transaction may point at a system category)."""
+    remote = {r["id"]: r for r in (get_client().table("categories").select("*").eq("is_system", 1).execute().data or [])}
+    for row in db.system_categories_all():
+        r = remote.get(row["id"])
+        if r is None or (row["updated_at"] or "") > (r.get("updated_at") or ""):
+            get_client().table("categories").upsert(dict(row)).execute()
+    for rid, r in remote.items():
+        local = db.get_row("categories", rid)
+        if local is None or (r.get("updated_at") or "") > (local["updated_at"] or ""):
+            db.apply_remote_row("categories", r)
 
 
 _supports = {}
 
 
 def remote_supports(table, column="id") -> bool:
-    """Does Supabase have this table/column yet? (supabase_patch_v23.sql may not have been run.)
+    """Does Supabase have this table/column yet? (supabase_patch_v23.sql may not have been run yet.)
     A 'yes' is remembered; a 'no' is checked again after 5 minutes."""
     import time
     key = (table, column)
@@ -99,7 +97,8 @@ def remote_supports(table, column="id") -> bool:
 
 
 def _remote_ready(table) -> bool:
-    return table != "recurring_bills" or remote_supports("recurring_bills")
+    # tables added after the first Supabase schema: skipped (records stay pending) until the SQL patch has been run
+    return table not in ("recurring_bills", "bill_splits", "split_payments") or remote_supports(table)
 
 
 def _for_remote(table, row):
@@ -114,6 +113,7 @@ def push_pending(user_id, result):
     ensure_remote_system_categories()
     pending = db.get_sync_entries(user_id, "pending")
     # parents before children, otherwise Supabase rejects rows whose foreign keys are missing
+    # users before categories before transactions ... so a child row is never sent before its parent
     pending.sort(key=lambda e: (db.SYNC_TABLES.index(e["table_name"]), e["local_updated_at"]))
     for entry in pending:
         table, rid = entry["table_name"], entry["record_id"]
@@ -125,6 +125,7 @@ def push_pending(user_id, result):
             continue
         remote = _remote_row(table, rid)
         last_seen = entry["remote_updated_at"]                   # remote version we saw at the last sync
+        # conflict = the remote copy changed since our last sync AND it is not our own version
         remote_changed = remote is not None and (last_seen is None or remote["updated_at"] > last_seen) \
             and remote["updated_at"] != local["updated_at"]
         if remote_changed:                                       # edited on another device too -> conflict
@@ -169,6 +170,38 @@ def pull_remote(user_id, result):
             result["pulled"] += 1
 
 
+def pull_all_accounts() -> dict:
+    """Admin action on the laptop: copy EVERY user account and its records from Supabase to this device, so the
+    Admin Panel can see the users who registered on the mobile (hosted) version. Local changes that were not
+    pushed yet are kept (pull_remote skips pending records). Returns {"accounts", "pulled", "skipped", "error"}."""
+    out = {"accounts": 0, "pulled": 0, "skipped": [], "error": None}
+    ok, msg = check_connection()
+    if not ok:
+        out["error"] = msg
+        return out
+    try:
+        remote_users = get_client().table("users").select("*").execute().data or []
+    except Exception as e:
+        out["error"] = str(e)[:200]
+        return out
+    for u in remote_users:
+        if u["id"] == db.ADMIN_ID or u.get("role") == "admin":
+            continue
+        try:
+            local = db.get_row("users", u["id"])
+            if local is None or (u.get("updated_at") or "") > (local.get("updated_at") or ""):
+                db.apply_remote_row("users", u)
+                db.mark_sync_entry(u["id"], "users", u["id"], "synced", remote_updated_at=u.get("updated_at"),
+                                   local_updated_at=u.get("updated_at"), operation="update")
+            result = {"pushed": 0, "pulled": 0, "conflicts": []}
+            pull_remote(u["id"], result)
+            out["accounts"] += 1
+            out["pulled"] += result["pulled"]
+        except Exception as e:                      # e.g. a different local account already uses this username
+            out["skipped"].append(f"{u.get('username')}: {str(e)[:80]}")
+    return out
+
+
 def sync_now(user_id) -> dict:
     """Run one full synchronisation cycle. Never raises - errors are reported in the result."""
     result = {"ok": False, "message": "", "pushed": 0, "pulled": 0, "conflicts": [], "at": None}
@@ -180,9 +213,9 @@ def sync_now(user_id) -> dict:
         result["message"] = msg
         return result
     try:
-        push_pending(user_id, result)
+        push_pending(user_id, result)              # push_pending also lines up the system categories first
         pull_remote(user_id, result)
-        try:                                                   # receipt images (patch #16)
+        try:                                                   # receipt image files
             from src import image_store
             result["images"] = image_store.sync_images()
         except Exception:

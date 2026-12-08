@@ -74,8 +74,13 @@ MS = {
     "Recent transactions": "Transaksi terkini", "Financial insights": "Pandangan kewangan", "Quick navigation": "Navigasi pantas",
     # ---- receipts
     "OCR Receipt Upload": "Muat Naik Resit OCR", "Manual Data Form": "Borang Data Manual", "Receipt Gallery": "Galeri Resit",
-    "Gemini AI is used when online; PaddleOCR is used automatically when offline or if Gemini fails.":
-        "Gemini AI digunakan apabila dalam talian; PaddleOCR digunakan secara automatik apabila luar talian atau Gemini gagal.",
+    "Receipts are read by Gemini AI and need an internet connection. Offline, use the Manual Data Form.":
+        "Resit dibaca oleh Gemini AI dan memerlukan internet. Jika luar talian, gunakan Borang Data Manual.",
+    "Open the Manual Data Form": "Buka Borang Data Manual",
+    "No internet connection. Receipt scanning needs the internet. You can still add this receipt with the Manual Data Form.":
+        "Tiada sambungan internet. Imbasan resit memerlukan internet. Anda masih boleh tambah resit ini melalui Borang Data Manual.",
+    "Receipt scanning is not set up (no Gemini API key). You can still add this receipt with the Manual Data Form.":
+        "Imbasan resit belum disediakan (tiada kunci API Gemini). Anda masih boleh tambah resit ini melalui Borang Data Manual.",
     "Image source": "Sumber imej", "Upload file": "Muat naik fail", "Take a photo": "Ambil gambar",
     "Receipt image (JPEG or PNG, up to 10 MB)": "Imej resit (JPEG atau PNG, sehingga 10 MB)",
     "Take a photo of the receipt": "Ambil gambar resit", "Only JPEG or PNG images are accepted.": "Hanya imej JPEG atau PNG diterima.",
@@ -155,7 +160,7 @@ MS = {
     "Transaction Oversight": "Pemantauan Transaksi", "Registered users": "Pengguna berdaftar", "Search users": "Cari pengguna",
     "Registered": "Didaftarkan", "Select a user": "Pilih pengguna", "Reactivate account": "Aktifkan semula akaun", "No users found.": "Tiada pengguna ditemui.",
     "No transactions yet.": "Belum ada transaksi.", "Transactions by category": "Transaksi mengikut kategori", "Daily activity": "Aktiviti harian",
-    "System integrity": "Integriti sistem", "Database": "Pangkalan data", "OCR service (PaddleOCR)": "Perkhidmatan OCR (PaddleOCR)",
+    "System integrity": "Integriti sistem", "Database": "Pangkalan data",
     "installed": "dipasang", "not installed": "tidak dipasang", "AI module (Gemini)": "Modul AI (Gemini)", "API key configured": "Kunci API dikonfigurasi",
     "no API key": "tiada kunci API", "New system category name": "Nama kategori sistem baharu", "Create system category": "Cipta kategori sistem",
     "The seven predefined categories are protected. Other categories can be renamed or deleted.":
@@ -408,4 +413,507 @@ MS.update({
         "Tiada apa-apa dapat dibaca daripada gambar ini. Sila ambil gambar resit yang jelas, terang dan lengkap.",
     "Open reports": "Buka laporan", "Open budget goals": "Buka matlamat belanjawan",
     "No transactions yet.": "Belum ada transaksi.",
+})
+
+
+# v4: Gemini-only scanning, laptop (full) vs mobile (lighter) version
+MS.update({
+    "Mobile version": "Versi mudah alih", "Laptop version (full)": "Versi laptop (penuh)",
+    "The Admin Panel is only available on the laptop version of IPECS.":
+        "Panel Pentadbir hanya boleh diakses melalui versi laptop IPECS.",
+    "No forecast yet. Forecasts are calculated in the laptop version.":
+        "Belum ada ramalan. Ramalan dikira dalam versi laptop.",
+})
+
+
+# v4: budget pace, confirmation gate, savings goals
+MS.update({
+    "Budget and Savings Goals": "Matlamat Belanjawan dan Simpanan", "Budget & Savings": "Belanjawan & Simpanan",
+    "Monthly budgets": "Belanjawan bulanan", "Savings goals": "Matlamat simpanan", "budget": "belanjawan",
+    "Safe to spend: **{x} per day** for the next {n} day(s).":
+        "Selamat dibelanjakan: **{x} sehari** untuk {n} hari akan datang.",
+    "At your current pace you will pass this budget on {d}.":
+        "Pada kadar sekarang, anda akan melebihi belanjawan ini pada {d}.",
+    "Over budget by {x}. Stop spending in this category for this month.":
+        "Melebihi belanjawan sebanyak {x}. Berhenti berbelanja dalam kategori ini untuk bulan ini.",
+    "This will take you over budget: {items}. Change the amount or category, or press the save button again to save anyway.":
+        "Ini akan melebihi belanjawan anda: {items}. Ubah jumlah atau kategori, atau tekan butang simpan sekali lagi untuk tetap simpan.",
+    "Save towards something you want, for example a laptop, a trip or emergency money.":
+        "Simpan untuk sesuatu yang anda mahu, contohnya laptop, percutian atau duit kecemasan.",
+    "Goal name": "Nama matlamat", "e.g. New laptop": "cth. Laptop baharu", "Target amount (RM)": "Jumlah sasaran (RM)",
+    "Target date": "Tarikh sasaran", "Create goal": "Cipta matlamat",
+    "Please give the goal a name and a target greater than zero.": "Sila beri nama matlamat dan sasaran lebih daripada sifar.",
+    "No savings goals yet.": "Belum ada matlamat simpanan.", "Goal reached. Well done!": "Matlamat dicapai. Syabas!",
+    "The target date has passed. {x} still to go - choose a new date or keep saving.":
+        "Tarikh sasaran sudah lepas. Masih kurang {x} - pilih tarikh baharu atau teruskan menyimpan.",
+    "Save **{x} per month** for {n} month(s) to reach it on time.":
+        "Simpan **{x} sebulan** selama {n} bulan untuk capai tepat pada masanya.",
+    "Add money": "Tambah wang", "Delete": "Padam",
+    "Move last month's unused budget ({x}) here": "Pindahkan baki belanjawan bulan lepas ({x}) ke sini",
+})
+
+
+# v4: personal memory, admin actions
+MS.update({
+    "IPECS used your earlier choices: {shop}{items}": "IPECS menggunakan pilihan anda sebelum ini: {shop}{items}",
+    "this shop was {c} {n} time(s) before. ": "kedai ini dimasukkan ke {c} sebanyak {n} kali sebelum ini. ",
+    "{n} item(s) categorised like last time.": "{n} barang dikategorikan seperti kali lepas.",
+    "Same as last time": "Sama seperti kali lepas",
+    "Accounts from the mobile version": "Akaun dari versi mudah alih",
+    "Users who registered on the mobile (hosted) version are stored in Supabase. Copy them and their records to this laptop so they appear here.":
+        "Pengguna yang mendaftar di versi mudah alih disimpan dalam Supabase. Salin akaun dan rekod mereka ke laptop ini supaya dipaparkan di sini.",
+    "Get all accounts from Supabase": "Ambil semua akaun dari Supabase",
+    "Copying accounts from Supabase...": "Menyalin akaun dari Supabase...",
+    "Could not reach Supabase: {e}": "Tidak dapat menghubungi Supabase: {e}",
+    "{a} account(s) checked, {p} record(s) copied.": "{a} akaun disemak, {p} rekod disalin.",
+    "Reset password": "Set semula kata laluan", "Gives the user a new temporary password.": "Beri pengguna kata laluan sementara yang baharu.",
+    "New temporary password for {u} (shown only once, give it to the user):":
+        "Kata laluan sementara baharu untuk {u} (dipaparkan sekali sahaja, berikan kepada pengguna):",
+    "Resolve alert": "Selesaikan amaran", "Alert resolved.": "Amaran diselesaikan.",
+    "Classifier & Retraining": "Pengelas & Latihan Semula", "Suggestions kept by users": "Cadangan dikekalkan pengguna",
+    "Of all transactions where IPECS suggested the category.": "Daripada semua transaksi yang kategorinya dicadangkan IPECS.",
+    "Shop corrections": "Pembetulan kedai", "Saved receipt items": "Barang resit yang disimpan",
+    "Most common corrections": "Pembetulan paling kerap", "IPECS suggested": "IPECS cadangkan", "User chose": "Pengguna pilih",
+    "Times": "Kali",
+    "Retraining adds what users actually saved to the training data of both Naive Bayes models, so the suggestions improve for everyone. Takes a few seconds.":
+        "Latihan semula menambah apa yang benar-benar disimpan pengguna ke data latihan kedua-dua model Naive Bayes, supaya cadangan bertambah baik untuk semua. Mengambil beberapa saat.",
+    "Retrain the category models": "Latih semula model kategori", "Retraining...": "Melatih semula...",
+    "Retrained with {m} shop correction(s) and {i} item(s). Weighted F1 on the test split: merchant {mf:.3f}, item {if_:.3f}.":
+        "Dilatih semula dengan {m} pembetulan kedai dan {i} barang. Weighted F1 pada set ujian: kedai {mf:.3f}, barang {if_:.3f}.",
+})
+
+
+# v4: new look (login panel, dashboard)
+MS.update({
+    "Reads your receipts with Gemini AI": "Membaca resit anda dengan Gemini AI",
+    "Tells you how much is safe to spend each day": "Memberitahu berapa yang selamat dibelanjakan setiap hari",
+    "Helps you save for the things you want": "Membantu anda menyimpan untuk perkara yang anda mahu",
+    "EXPENSE TRACKER FOR STUDENTS": "PENJEJAK PERBELANJAAN PELAJAR",
+    "Snap the receipt.": "Snap resit.", "We will do the bookkeeping.": "Kami uruskan buku akaun.",
+    "Every item on your receipt goes into the right category, and your budget tells you how much you can still spend today.":
+        "Setiap barang dalam resit masuk ke kategori yang betul, dan belanjawan anda memberitahu berapa lagi yang boleh dibelanjakan hari ini.",
+    "Welcome back": "Selamat kembali", "Log in to see where your money went this month.":
+        "Log masuk untuk lihat ke mana wang anda pergi bulan ini.",
+    "SPENT THIS MONTH": "DIBELANJAKAN BULAN INI", "{p:.0f}% of your {b} budget": "{p:.0f}% daripada belanjawan {b}",
+    "No monthly budget set yet.": "Belum ada belanjawan bulanan.",
+    "{c} is where you spend most often": "{c} ialah kategori paling kerap",
+    "SAFE TO SPEND TODAY": "SELAMAT DIBELANJAKAN HARI INI",
+    "Set a monthly budget to see how much you can spend each day.":
+        "Tetapkan belanjawan bulanan untuk melihat berapa yang boleh dibelanjakan setiap hari.",
+    "Stay under this every day and all your budgets last until {d} ({n} day(s) left).":
+        "Kekal di bawah jumlah ini setiap hari dan semua belanjawan anda cukup sehingga {d} ({n} hari lagi).",
+    "No monthly budgets yet.": "Belum ada belanjawan bulanan.",
+    "At this pace {c} passes its budget on {d}.": "Pada kadar ini, {c} akan melebihi belanjawan pada {d}.",
+    "Save {x} per month to reach it on time.": "Simpan {x} sebulan untuk capai tepat pada masanya.",
+    "{s} of {g} · by {d}": "{s} daripada {g} · sebelum {d}",
+    "Hi {name} - {n} day(s) left this month": "Hai {name} - tinggal {n} hari bulan ini",
+    "Open budget and savings": "Buka belanjawan dan simpanan", "Budgets": "Belanjawan", "Savings goal": "Matlamat simpanan",
+    "No savings goal yet. Create one in Budget & Savings.": "Belum ada matlamat simpanan. Cipta di Belanjawan & Simpanan.",
+    "Needs a look": "Perlu disemak", "Nothing unusual this month.": "Tiada yang luar biasa bulan ini.",
+    "unusually large for {c}": "luar biasa besar untuk {c}", "unusually small for {c}": "luar biasa kecil untuk {c}",
+    "Plan": "Rancang", "Check": "Semak",
+})
+MS.update({"This month's budgets are used up. Anything you spend now goes over budget until {d}.":
+           "Belanjawan bulan ini sudah habis. Apa sahaja yang dibelanjakan sekarang melebihi belanjawan sehingga {d}."})
+MS.update({
+    "Transactions per day (last 90 days)": "Transaksi sehari (90 hari lepas)", "System status": "Status sistem",
+    "Gemini API key": "Kunci API Gemini", "Configured": "Disediakan", "Missing": "Tiada", "Maintenance": "Penyelenggaraan",
+    "Re-check unusual spending for all users": "Semak semula perbelanjaan luar biasa semua pengguna",
+    "Runs the Z-score check again for every user, e.g. after many records were copied from Supabase.":
+        "Jalankan semula semakan Z-score untuk setiap pengguna, contohnya selepas banyak rekod disalin dari Supabase.",
+    "Run anomaly check": "Jalankan semakan anomali", "Checking...": "Menyemak...",
+    "Checked {n} user(s): {a} new alert(s).": "{n} pengguna disemak: {a} amaran baharu.",
+    "Back up the database": "Sandar pangkalan data",
+    "Downloads a copy of the local database file (ipecs.db). Keep it somewhere safe.":
+        "Muat turun salinan fail pangkalan data tempatan (ipecs.db). Simpan di tempat selamat.",
+    "Download backup": "Muat turun sandaran",
+    "Scanning and sync available": "Imbasan dan penyegerakan tersedia",
+    "Use manual entry; changes sync later": "Guna kemasukan manual; perubahan disegerak kemudian",
+})
+MS.update({
+    "Budget Management": "Pengurusan Belanjawan", "Save budget": "Simpan belanjawan", "Budget saved.": "Belanjawan disimpan.",
+    "No budgets for this month yet.": "Belum ada belanjawan untuk bulan ini.",
+    "No budgets set for this month.": "Tiada belanjawan ditetapkan untuk bulan ini.",
+    "Open budgets": "Buka belanjawan", "Next month": "Bulan depan",
+    "Forecast total: {x} (Prophet, 80% range shown).": "Jumlah ramalan: {x} (Prophet, julat 80% ditunjukkan).",
+    "Spending by category": "Perbelanjaan mengikut kategori",
+})
+
+# Admin Panel: purpose of each section + actions (Week 8)
+MS.update({
+    "Who can use IPECS. Deactivate accounts that are misused or no longer used; reset a password when a user is locked out.":
+        "Siapa boleh guna IPECS. Nyahaktifkan akaun yang disalah guna atau tidak digunakan lagi; set semula kata laluan bila pengguna tidak dapat log masuk.",
+    "If something here is not OK, users cannot scan or sync. Test it, then fix the key in .env.":
+        "Jika ada yang tidak OK di sini, pengguna tidak boleh imbas atau segerak. Uji, kemudian betulkan key dalam .env.",
+    "Test Gemini connection": "Uji sambungan Gemini", "Test Supabase connection": "Uji sambungan Supabase",
+    "Gemini answered in {s:.1f} s. Receipt scanning works.": "Gemini menjawab dalam {s:.1f} s. Imbasan resit berfungsi.",
+    "Gemini did not answer: {e}. Users will be asked to use the Manual Data Form until this is fixed.":
+        "Gemini tidak menjawab: {e}. Pengguna akan diminta guna Borang Data Manual sehingga ini dibetulkan.",
+    "Gemini usage (receipts scanned per day)": "Penggunaan Gemini (resit diimbas sehari)",
+    "Every scan is one Gemini request. Compare the busiest day with the daily limit of your Gemini API plan: if it gets close, set GEMINI_FALLBACK_MODEL or move to a paid plan before scans start failing.":
+        "Setiap imbasan ialah satu permintaan Gemini. Bandingkan hari paling sibuk dengan had harian pelan API Gemini: jika hampir, tetapkan GEMINI_FALLBACK_MODEL atau tukar ke pelan berbayar sebelum imbasan mula gagal.",
+    "Scans today": "Imbasan hari ini", "Busiest day (30 days)": "Hari paling sibuk (30 hari)",
+    "Scans in 30 days": "Imbasan dalam 30 hari",
+    "Shows whether people are using IPECS. A sudden drop to zero usually means sync or login is broken; a sudden spike on one day is often duplicates - check 'Data quality' below.":
+        "Menunjukkan sama ada IPECS digunakan. Jatuh mendadak ke sifar biasanya bermaksud segerak atau log masuk rosak; lonjakan pada satu hari selalunya rekod berganda - semak 'Kualiti data' di bawah.",
+    "{n} active account(s) with no transaction in 30 days": "{n} akaun aktif tanpa transaksi dalam 30 hari",
+    "Contact them, or deactivate accounts that are no longer used (User Management).":
+        "Hubungi mereka, atau nyahaktifkan akaun yang tidak digunakan lagi (Pengurusan Pengguna).",
+    "Data quality": "Kualiti data",
+    "Mistakes like a receipt saved twice spoil the user's budget, forecast and anomaly check. Flag them so the user sees an alert and can fix or delete the record.":
+        "Kesilapan seperti resit disimpan dua kali merosakkan belanjawan, ramalan dan semakan anomali pengguna. Tandakan supaya pengguna nampak amaran dan boleh betulkan atau padam rekod.",
+    "Treat amounts from RM ... as suspicious": "Anggap jumlah dari RM ... sebagai mencurigakan",
+    "Possible duplicates": "Kemungkinan berganda", "Very large amounts": "Jumlah sangat besar",
+    "Dates in the future": "Tarikh pada masa depan", "Problem": "Masalah",
+    "Flag all {n} for the users to check": "Tandakan semua {n} untuk disemak pengguna",
+    "{n} alert(s) created. The users see them under Anomaly Alerts.": "{n} amaran dicipta. Pengguna melihatnya di Amaran Anomali.",
+    "No problems found.": "Tiada masalah ditemui.",
+    "Shows which categories people really use. Categories nobody uses can be deleted; a custom category that many users made for themselves should become a shared system category (below).":
+        "Menunjukkan kategori yang benar-benar digunakan. Kategori yang tiada siapa guna boleh dipadam; kategori tersuai yang dibuat oleh ramai pengguna patut dijadikan kategori sistem dikongsi (di bawah).",
+    "Custom categories made by several users": "Kategori tersuai yang dibuat oleh beberapa pengguna",
+    "No custom category is shared by two or more users yet.": "Belum ada kategori tersuai yang dikongsi oleh dua pengguna atau lebih.",
+    "{u} users made it, {n} transaction(s)": "{u} pengguna membuatnya, {n} transaksi",
+    "Make system category": "Jadikan kategori sistem",
+    "'{c}' is now a system category for everyone. Users' records were moved to it.":
+        "'{c}' kini kategori sistem untuk semua. Rekod pengguna telah dipindahkan ke situ.",
+    "All categories": "Semua kategori", "Delete {n} unused categor(ies)": "Padam {n} kategori yang tidak digunakan",
+    "Are the anomaly alerts useful?": "Adakah amaran anomali berguna?",
+    "'Dismiss' means the user said the alert was not a problem. If most alerts are dismissed, IPECS warns too often and users start ignoring it: raise the threshold. If almost none are dismissed, it can stay.":
+        "'Abaikan' bermaksud pengguna kata amaran itu bukan masalah. Jika kebanyakan amaran diabaikan, IPECS memberi amaran terlalu kerap dan pengguna mula tidak endah: naikkan nilai ambang. Jika hampir tiada yang diabaikan, kekalkan.",
+    "Waiting for the user": "Menunggu pengguna", "Dismissed": "Diabaikan", "Dismiss rate": "Kadar diabaikan",
+    "More than half of the alerts were dismissed. Consider raising the threshold.":
+        "Lebih separuh amaran diabaikan. Pertimbangkan untuk menaikkan nilai ambang.",
+    "Most alerts were useful to the users. The threshold can stay.": "Kebanyakan amaran berguna kepada pengguna. Nilai ambang boleh dikekalkan.",
+    "Only {n} alert(s) answered so far - wait for at least 10 before changing the threshold.":
+        "Baru {n} amaran dijawab - tunggu sekurang-kurangnya 10 sebelum menukar nilai ambang.",
+    "Anomaly threshold (|Z| above this creates an alert)": "Nilai ambang anomali (|Z| melebihi nilai ini mencipta amaran)",
+    "Re-check all users with the new threshold now": "Semak semula semua pengguna dengan nilai ambang baharu sekarang",
+    "Save threshold": "Simpan nilai ambang", "Threshold saved: {z}.": "Nilai ambang disimpan: {z}.",
+    "All users were re-checked.": "Semua pengguna telah disemak semula.",
+    "Review transactions": "Semak transaksi",
+    "Find suspicious records across all users (largest |Z| or amount first) and flag them so the user checks them, or resolve alerts you have already checked.":
+        "Cari rekod mencurigakan bagi semua pengguna (|Z| atau jumlah terbesar dahulu) dan tandakan supaya pengguna menyemaknya, atau selesaikan amaran yang sudah anda semak.",
+    "Unusual only (|Z| > {z})": "Luar biasa sahaja (|Z| > {z})", "Unusual (|Z| > {z})": "Luar biasa (|Z| > {z})",
+    "Shows how often users had to correct the suggested category. If the same correction keeps coming back, retrain so IPECS learns it for everyone.":
+        "Menunjukkan berapa kerap pengguna terpaksa membetulkan kategori yang dicadangkan. Jika pembetulan yang sama berulang, latih semula supaya IPECS mempelajarinya untuk semua.",
+    "Where users' money goes this month. Categories missing here may be unused (clean them up in Admin Panel → Category Management).":
+        "Ke mana wang pengguna pergi bulan ini. Kategori yang tiada di sini mungkin tidak digunakan (bersihkan di Panel Admin → Pengurusan Kategori).",
+})
+
+MS.update({"Dark mode: menu ⋮ (top right) → Settings": "Mod gelap: menu ⋮ (atas kanan) → Settings"})
+MS.update({"Language": "Bahasa", "Active alerts: {a} before, {b} now.": "Amaran aktif: {a} sebelum, {b} sekarang."})
+
+MS.update({"Warns you when a spending looks unusual": "Memberi amaran bila perbelanjaan nampak luar biasa"})
+
+MS.update({"Gemini suggested {c}": "Gemini mencadangkan {c}"})
+MS.update({"+ New category": "+ Kategori baharu"})
+
+# ---- split bills
+MS.update({
+    "Split bills": "Bil kongsi", "Split this bill": "Kongsi bil ini", "Your share": "Bahagian anda",
+    "Add people who shared this bill": "Tambah orang yang berkongsi bil ini",
+    "Did you pay for other people too?": "Anda bayar untuk orang lain juga?",
+    "Who shared it? Type a name and press Enter.": "Siapa yang berkongsi? Taip nama dan tekan Enter.",
+    "e.g. Aina": "cth. Aina", "New names (comma separated)": "Nama baharu (pisahkan dengan koma)",
+    "How to split": "Cara bahagi", "Equally, me included": "Sama rata, termasuk saya",
+    "I type each amount": "Saya taip setiap jumlah",
+    "{n} people incl. you: {each} each. Your share becomes {m}.":
+        "{n} orang termasuk anda: {each} seorang. Bahagian anda menjadi {m}.",
+    "Your share becomes {m}.": "Bahagian anda menjadi {m}.", "Save split": "Simpan perkongsian",
+    "Every person needs an amount above RM 0.00.": "Setiap orang perlu jumlah melebihi RM 0.00.",
+    "Others cannot owe more than your current share ({m}).":
+        "Orang lain tidak boleh berhutang lebih daripada bahagian anda sekarang ({m}).",
+    "Split saved. Your share of this bill is {m}.": "Perkongsian disimpan. Bahagian anda bagi bil ini ialah {m}.",
+    "You paid {paid}. Others owe {o}. Your share: {m} (budgets and reports use your share).":
+        "Anda bayar {paid}. Orang lain berhutang {o}. Bahagian anda: {m} (belanjawan dan laporan guna bahagian anda).",
+    "Owes you": "Berhutang dengan anda", "Paid back": "Sudah bayar balik", "Undo": "Batal tanda",
+    "Other people owe the whole amount, so nothing more can be split.":
+        "Orang lain berhutang keseluruhan jumlah, jadi tiada lagi yang boleh dikongsi.",
+    "Your budgets, reports, Z-scores and forecasts will then count only your share.":
+        "Belanjawan, laporan, skor Z dan ramalan anda kemudian hanya mengira bahagian anda.",
+    "Paid for friends too? Split the bill and IPECS keeps track of who owes you. Budgets, reports, alerts and forecasts count only your share. Friends do not need an IPECS account.":
+        "Bayar untuk kawan juga? Kongsi bil dan IPECS akan rekod siapa berhutang dengan anda. Belanjawan, laporan, amaran dan ramalan hanya mengira bahagian anda. Kawan tidak perlu akaun IPECS.",
+    "No split bills yet. Open History, choose a transaction and use Split this bill.":
+        "Belum ada bil kongsi. Buka Sejarah, pilih transaksi dan guna Kongsi bil ini.",
+    "Owed to you": "Hutang kepada anda", "People": "Orang", "Paid back so far": "Sudah dibayar balik",
+    "Who owes you": "Siapa berhutang dengan anda", "Mark all paid back": "Tanda semua sudah bayar",
+    "Marked {name} as paid back.": "{name} ditanda sudah bayar balik.",
+    "Everyone has paid you back.": "Semua orang sudah bayar balik.", "Paid back ({n})": "Sudah bayar balik ({n})",
+    "Paid back on": "Dibayar balik pada",
+    "Friends owe you {x} ({n} unpaid split(s)).": "Kawan berhutang {x} dengan anda ({n} perkongsian belum dibayar).",
+    "The amount cannot be less than what others owe on this bill ({x}). Change the split first.":
+        "Jumlah tidak boleh kurang daripada hutang orang lain bagi bil ini ({x}). Ubah perkongsian dahulu.",
+    "This bill is split with other people, so its items cannot be moved. Remove the split first.":
+        "Bil ini dikongsi dengan orang lain, jadi itemnya tidak boleh dipindahkan. Buang perkongsian dahulu.",
+})
+MS.update({
+    "A payment from someone who owes on several bills pays their oldest bill first.":
+        "Bayaran daripada orang yang berhutang atas beberapa bil akan membayar bil paling lama dahulu.",
+    "Add people to this bill": "Tambah orang ke bil ini", "Amount owed (RM)": "Jumlah hutang (RM)",
+    "Amount paid back (RM)": "Jumlah dibayar balik (RM)", "Bills": "Bil",
+    "Enter an amount above RM 0.00.": "Masukkan jumlah melebihi RM 0.00.", "For bill": "Untuk bil", "From": "Daripada",
+    "Fully paid back ({n})": "Sudah dibayar penuh ({n})", "Manage split": "Urus perkongsian",
+    "No payments recorded yet. Use Record payment when someone pays you back.":
+        "Belum ada bayaran direkod. Guna Rekod bayaran bila seseorang bayar balik.",
+    "No split bills yet. Open Bills and choose a transaction to split.":
+        "Belum ada bil kongsi. Buka Bil dan pilih transaksi untuk dikongsi.",
+    "Note (optional)": "Nota (pilihan)", "Note": "Nota",
+    "Others cannot owe more than the bill ({x}).": "Orang lain tidak boleh berhutang lebih daripada bil ({x}).",
+    "Paid for other people too? Split this bill.": "Bayar untuk orang lain juga? Kongsi bil ini.",
+    "Paid in full": "Sudah bayar penuh", "Paid on": "Dibayar pada", "Paid {p}, {left} left": "Bayar {p}, baki {left}",
+    "Payment": "Bayaran", "Payment of {x} saved.": "Bayaran {x} disimpan.", "Payment removed.": "Bayaran dibuang.",
+    "Payments": "Bayaran", "Record payment": "Rekod bayaran",
+    "Remove a payment entered by mistake": "Buang bayaran yang tersilap masuk", "Remove payment": "Buang bayaran",
+    "Remove person": "Buang orang", "Save payment": "Simpan bayaran",
+    "Shared with {names}. Your share: {m}.": "Dikongsi dengan {names}. Bahagian anda: {m}.",
+    "Split a bill": "Kongsi bil", "That is more than what is still owed ({x}).": "Itu lebih daripada baki hutang ({x}).",
+    "Waiting for payment": "Menunggu bayaran", "Which bill did you pay for others?": "Bil mana yang anda bayar untuk orang lain?",
+    "e.g. bank transfer": "cth. pindahan bank",
+    "{name} already paid back {x}. Remove a payment first.": "{name} sudah bayar balik {x}. Buang bayaran dahulu.",
+    "you paid": "anda bayar", "your share": "bahagian anda", "owes you": "berhutang", "paid": "bayar",
+    "left": "baki", "split": "dikongsi",
+})
+
+# ---- Transactions page (banking-app layout)
+MS.update({
+    "Add expense": "Tambah perbelanjaan", "Balances": "Baki hutang",
+    "Budgets, reports, alerts and forecasts count only your share. Friends do not need an IPECS account.":
+        "Belanjawan, laporan, amaran dan ramalan hanya mengira bahagian anda. Kawan tidak perlu akaun IPECS.",
+    "Deleting also removes its items and any split with friends.":
+        "Memadam juga membuang item dan perkongsian dengan kawan.",
+    "Entered by": "Dimasukkan melalui", "Friends owe you": "Kawan berhutang dengan anda",
+    "Items on this receipt": "Item dalam resit ini", "Manage in Split bills": "Urus di Bil kongsi",
+    "No one owes you money.": "Tiada siapa berhutang dengan anda.",
+    "No split bills yet. Press Split a bill, or open a transaction in History and split it there.":
+        "Belum ada bil kongsi. Tekan Kongsi bil, atau buka transaksi di Sejarah dan kongsi di situ.",
+    "Nothing waiting. Everyone has paid you back.": "Tiada yang menunggu. Semua orang sudah bayar balik.",
+    "Open": "Buka", "Owes {x}": "Hutang {x}",
+    "Paid for friends too? Split the bill and IPECS keeps track of who owes you.":
+        "Bayar untuk kawan juga? Kongsi bil dan IPECS rekod siapa berhutang dengan anda.",
+    "Payment history ({n})": "Sejarah bayaran ({n})", "Receipt": "Resit", "Receipt scan": "Imbasan resit",
+    "Remove from this bill": "Buang daripada bil ini", "Save expense": "Simpan perbelanjaan",
+    "Saved {m} · {a}.": "Disimpan {m} · {a}.", "Search": "Cari", "Search by shop name": "Cari ikut nama kedai",
+    "Show more ({n} more)": "Tunjuk lagi ({n} lagi)", "Split": "Dikongsi", "Split only": "Dikongsi sahaja",
+    "Split with friends": "Kongsi dengan kawan", "This transaction no longer exists.": "Transaksi ini sudah tiada.",
+    "Today": "Hari ini", "Transaction details": "Butiran transaksi", "Unusual": "Luar biasa",
+    "Unusual only": "Luar biasa sahaja", "Yes, delete it": "Ya, padam", "Yesterday": "Semalam",
+    "e.g. Mydin": "cth. Mydin", "from {n} people · {x} paid back so far": "daripada {n} orang · {x} sudah dibayar balik",
+    "yours": "bahagian anda", "{n} bill(s)": "{n} bil", "Show": "Tunjuk",
+})
+
+# ---- v5 interface (all pages)
+MS.update({
+    "A summary of each month: totals, categories, budgets and top shops. Download it as a PDF.":
+        "Ringkasan setiap bulan: jumlah, kategori, belanjawan dan kedai utama. Muat turun sebagai PDF.",
+    "Active bills": "Bil aktif", "Add the bills you pay every month to get a reminder.": "Tambah bil bulanan untuk dapat peringatan.",
+    "Administrator login": "Log masuk pentadbir", "All clear.": "Semuanya baik.",
+    "Already have an account? Log in": "Sudah ada akaun? Log masuk",
+    "At this pace you pass the budget on {d}.": "Pada kadar ini anda melebihi belanjawan pada {d}.",
+    "Back to user login": "Kembali ke log masuk pengguna", "Bill deleted.": "Bil dipadam.", "Bill saved.": "Bil disimpan.",
+    "Budget and spending per month": "Belanjawan dan perbelanjaan setiap bulan", "Budget left": "Baki belanjawan",
+    "Budget removed.": "Belanjawan dibuang.", "By category": "Ikut kategori", "Catch unusual spending": "Kesan perbelanjaan luar biasa",
+    "Category deleted.": "Kategori dipadam.", "Category renamed.": "Kategori dinamakan semula.", "Charges / tax": "Caj / cukai",
+    "Check again": "Semak semula", "Choose a month and press Create report.": "Pilih bulan dan tekan Cipta laporan.",
+    "Classifier": "Pengelas", "Clear resolved alerts": "Kosongkan amaran yang selesai",
+    "Create one for things like rent or a hobby.": "Cipta satu untuk perkara seperti sewa atau hobi.",
+    "Create report": "Cipta laporan", "Create your account": "Cipta akaun anda", "Delete category": "Padam kategori",
+    "Difference": "Beza", "Discount / rounding": "Diskaun / pembundaran", "Edit bill": "Ubah bil", "Edit budget": "Ubah belanjawan",
+    "Edit category": "Ubah kategori", "Edit transaction": "Ubah transaksi", "Entered by hand": "Dimasukkan secara manual",
+    "Every item is read and put in the right category.": "Setiap item dibaca dan dimasukkan ke kategori yang betul.",
+    "Every month": "Setiap bulan", "Every record and its sync status": "Semua rekod dan status penyegerakan",
+    "Everything you spent, newest first. Click a transaction to see its receipt.":
+        "Semua perbelanjaan anda, terbaru dahulu. Klik transaksi untuk melihat resitnya.",
+    "Explain my forecast": "Terangkan ramalan saya", "For the system administrator only.": "Untuk pentadbir sistem sahaja.",
+    "Forecast for {m}": "Ramalan {m}", "Forecast for {m}: {x}.": "Ramalan {m}: {x}.",
+    "Good afternoon": "Selamat petang", "Good evening": "Selamat malam", "Good morning": "Selamat pagi",
+    "How it works: each transaction is compared with the others in its category. It is flagged when |Z| > {z} (the category needs at least {n} transactions).":
+        "Cara ia berfungsi: setiap transaksi dibandingkan dengan transaksi lain dalam kategorinya. Ia ditanda bila |Z| > {z} (kategori perlu sekurang-kurangnya {n} transaksi).",
+    "IPECS flags amounts that do not fit your habits.": "IPECS menanda jumlah yang tidak sesuai dengan tabiat anda.",
+    "It takes a minute. Your data stays on your device and your own cloud.":
+        "Hanya seminit. Data anda kekal di peranti anda dan awan anda sendiri.",
+    "Know what is safe to spend": "Tahu berapa yang selamat dibelanjakan", "Know where every ringgit goes.": "Tahu ke mana setiap ringgit pergi.",
+    "Language: use the EN / BM switch at the top right. Light or dark mode: app menu (⋮) → Settings.":
+        "Bahasa: guna suis EN / BM di atas kanan. Mod cerah atau gelap: menu aplikasi (⋮) → Settings.",
+    "Last 6 months": "6 bulan lepas", "Last bought {d} · {n} time(s)": "Terakhir dibeli {d} · {n} kali", "Last month": "Bulan lepas",
+    "Left": "Baki", "Looks right": "Betul", "Manage": "Urus", "Manage saved forecasts": "Urus ramalan yang disimpan",
+    "Manage users, categories and the classifier, and check that the system is healthy.":
+        "Urus pengguna, kategori dan pengelas, dan pastikan sistem berjalan dengan baik.",
+    "Mark as reviewed: the amount is correct.": "Tanda sebagai disemak: jumlahnya betul.", "More": "Lagi",
+    "Needs attention": "Perlu perhatian", "New category": "Kategori baharu", "New to IPECS? Create an account": "Baru dengan IPECS? Cipta akaun",
+    "No budget set": "Tiada belanjawan", "No budgets for {m} yet.": "Belum ada belanjawan untuk {m}.", "No forecast yet.": "Belum ada ramalan.",
+    "No receipts saved yet.": "Belum ada resit disimpan.", "No recurring bills yet.": "Belum ada bil berulang.", "No reports yet.": "Belum ada laporan.",
+    "No spending looks unusual right now.": "Tiada perbelanjaan yang nampak luar biasa sekarang.", "None yet.": "Belum ada.",
+    "Nothing matches.": "Tiada padanan.", "Nothing spent yet this month.": "Belum ada perbelanjaan bulan ini.", "Nothing to note.": "Tiada catatan.",
+    "Original photo": "Gambar asal", "Over budget": "Lebih belanjawan", "Over budget by {x}.": "Lebih belanjawan sebanyak {x}.",
+    "Personal expense tracking for students: scan receipts, set budgets and see your spending clearly.":
+        "Penjejak perbelanjaan peribadi untuk pelajar: imbas resit, tetapkan belanjawan dan lihat perbelanjaan dengan jelas.",
+    "Preferences": "Pilihan",
+    "Press Recalculate. IPECS needs at least {n} complete months of spending per category.":
+        "Tekan Kira semula. IPECS perlukan sekurang-kurangnya {n} bulan lengkap perbelanjaan bagi setiap kategori.",
+    "Press Set a budget to add a monthly limit for a category.": "Tekan Tetapkan belanjawan untuk menambah had bulanan bagi kategori.",
+    "Recalculate": "Kira semula",
+    "Receipts are read by Gemini AI and need an internet connection. Offline, use Type it in.":
+        "Resit dibaca oleh Gemini AI dan perlukan internet. Jika luar talian, guna Taip sendiri.",
+    "Recorded": "Direkod", "Remove budget": "Buang belanjawan", "Replace or delete": "Ganti atau padam", "Resolved": "Selesai",
+    "Resolved ({n})": "Selesai ({n})", "Review alerts": "Semak amaran", "Safe per day": "Selamat sehari",
+    "Safe to spend today": "Selamat dibelanjakan hari ini", "Safe to spend {x} per day.": "Selamat dibelanjakan {x} sehari.",
+    "Saved as {n} transactions (one per category).": "Disimpan sebagai {n} transaksi (satu bagi setiap kategori).",
+    "Saved receipts": "Resit disimpan",
+    "Scan a receipt and IPECS reads the shop, date, total and every item. No receipt? Type it in.":
+        "Imbas resit dan IPECS membaca kedai, tarikh, jumlah dan setiap item. Tiada resit? Taip sendiri.",
+    "Scan a receipt or add an expense to get started.": "Imbas resit atau tambah perbelanjaan untuk bermula.",
+    "Scan any receipt": "Imbas apa-apa resit", "Scanned receipt": "Resit diimbas",
+    "Scanned receipts appear here with their photo.": "Resit yang diimbas dipaparkan di sini bersama gambarnya.",
+    "See all": "Lihat semua", "Set a budget": "Tetapkan belanjawan",
+    "Set a monthly limit per category. IPECS tells you how much is safe to spend each day.":
+        "Tetapkan had bulanan bagi setiap kategori. IPECS beritahu berapa yang selamat dibelanjakan setiap hari.",
+    "Shared with": "Dikongsi dengan",
+    "Spend at most this each day and every budget lasts until {d}.":
+        "Belanja tidak lebih daripada ini setiap hari dan semua belanjawan cukup hingga {d}.",
+    "Spending per day": "Perbelanjaan sehari", "Spending that does not fit your usual pattern in its category.":
+        "Perbelanjaan yang tidak sesuai dengan corak biasa dalam kategorinya.",
+    "Spending, last 6 months": "Perbelanjaan, 6 bulan lepas", "Standard categories": "Kategori standard", "Sync now": "Segerak sekarang",
+    "Sync runs automatically once when you log in (if configured and online) and whenever you press Sync now.":
+        "Penyegerakan berjalan sekali semasa log masuk (jika dikonfigurasi dan dalam talian) dan setiap kali anda tekan Segerak sekarang.",
+    "Sync status": "Status penyegerakan", "TOTAL": "JUMLAH",
+    "The eight standard categories plus any you create yourself.": "Lapan kategori standard dan kategori yang anda cipta sendiri.",
+    "This is an administrator account. Use Administrator login below.": "Ini akaun pentadbir. Guna Log masuk pentadbir di bawah.",
+    "This month": "Bulan ini", "This month so far": "Bulan ini setakat ini", "This month's budgets are used up.": "Belanjawan bulan ini sudah habis.",
+    "To review": "Untuk disemak", "Top shop": "Kedai utama", "Top shops": "Kedai utama", "Total budget": "Jumlah belanjawan",
+    "Try another shop name or clear the filters.": "Cuba nama kedai lain atau kosongkan penapis.", "Type it in": "Taip sendiri",
+    "Type it in instead": "Taip sendiri", "Unusual for this category": "Luar biasa bagi kategori ini", "Unusual spending": "Perbelanjaan luar biasa",
+    "Update report": "Kemas kini laporan", "Update with latest data": "Kemas kini dengan data terkini", "Users": "Pengguna",
+    "Waiting to sync": "Menunggu segerak",
+    "What you are likely to spend next month in each category, worked out from your history.":
+        "Anggaran perbelanjaan bulan depan bagi setiap kategori, dikira daripada sejarah anda.",
+    "Where it went this month": "Ke mana duit pergi bulan ini",
+    "Worked out with Prophet from your last 12 months (at least {n} complete months per category; the current month is not counted). The shaded bar is the likely range.":
+        "Dikira dengan Prophet daripada 12 bulan lepas (sekurang-kurangnya {n} bulan lengkap bagi setiap kategori; bulan semasa tidak dikira). Bar berlorek ialah julat yang mungkin.",
+    "Written insights": "Penerangan bertulis", "You are offline.": "Anda luar talian.", "You are online.": "Anda dalam talian.",
+    "Your budgets turn into one amount for today.": "Belanjawan anda menjadi satu jumlah untuk hari ini.",
+    "Your categories": "Kategori anda", "Your data": "Data anda",
+    "Your data is kept on this laptop and copied to your Supabase cloud when you are online.":
+        "Data anda disimpan di laptop ini dan disalin ke awan Supabase anda bila dalam talian.",
+    "Your profile, password and settings.": "Profil, kata laluan dan tetapan anda.", "Your username": "Nama pengguna anda",
+    "alerts to review": "amaran untuk disemak", "all clear": "semuanya baik", "e.g. Rent": "cth. Sewa", "for {n} more day(s)": "untuk {n} hari lagi",
+    "generated {d}": "dijana {d}", "likely between {a} and {b}": "mungkin antara {a} dan {b}", "of": "daripada", "of {b}": "daripada {b}",
+    "over": "lebih", "part {n} of a receipt split by category": "sebahagian daripada resit yang dibahagi kepada {n} kategori",
+    "this month": "bulan ini", "{m} · {n} day(s) left this month": "{m} · tinggal {n} hari bulan ini",
+    "{n} transaction(s)": "{n} transaksi", "{n} unpaid split(s)": "{n} perkongsian belum dibayar", "{n} visit(s)": "{n} lawatan",
+    "|Z| of 3 or more": "|Z| 3 atau lebih", "Anomaly alerts": "Amaran anomali", "Budgets": "Belanjawan", "Forecast": "Ramalan",
+    "Reports": "Laporan", "Categories": "Kategori", "Account": "Akaun", "Receipts": "Resit", "Transactions": "Transaksi",
+})
+
+# ---- v5.1 (login links, wording, split by item, admin)
+MS.update({
+    "'Dismiss' means the user said the alert was not a problem. If most alerts are dismissed, IPECS warns too often: raise the threshold.":
+        "'Abaikan' bermaksud pengguna kata amaran itu bukan masalah. Jika kebanyakan amaran diabaikan, IPECS memberi amaran terlalu kerap: naikkan ambang.",
+    "A custom category that many users made for themselves can become a shared system category.":
+        "Kategori tersuai yang dicipta oleh ramai pengguna boleh dijadikan kategori sistem untuk semua.",
+    "Accounts": "Akaun", "Already have an account?": "Sudah ada akaun?", "Busiest day": "Hari paling sibuk", "By item": "Ikut item",
+    "Create an account": "Cipta akaun", "Discount": "Diskaun", "Error": "Ralat",
+    "Every scan is one Gemini request. If the busiest day gets close to your plan's daily limit, set GEMINI_FALLBACK_MODEL or move to a paid plan.":
+        "Setiap imbasan ialah satu permintaan Gemini. Jika hari paling sibuk hampir dengan had harian pelan anda, tetapkan GEMINI_FALLBACK_MODEL atau tukar ke pelan berbayar.",
+    "Find suspicious records across all users (largest |Z| or amount first) and flag them so the user checks them.":
+        "Cari rekod yang mencurigakan bagi semua pengguna (|Z| atau jumlah terbesar dahulu) dan tanda supaya pengguna menyemaknya.",
+    "Gemini did not answer: {e}. Users will be asked to use manual entry until this is fixed.":
+        "Gemini tidak menjawab: {e}. Pengguna akan diminta guna kemasukan manual sehingga ini dibaiki.",
+    "IPECS suggested the first, the user chose the second": "IPECS mencadangkan yang pertama, pengguna memilih yang kedua",
+    "Its transactions move to Food and Beverage when it is deleted.": "Transaksinya dipindahkan ke Makanan dan Minuman apabila dipadam.",
+    "Last 30 days": "30 hari lepas", "Made by several users": "Dicipta oleh beberapa pengguna", "Manage account": "Urus akaun",
+    "Manual entry": "Kemasukan manual", "Me": "Saya", "New system category": "Kategori sistem baharu", "New to IPECS?": "Baru dengan IPECS?",
+    "No custom category is shared by two or more users.": "Tiada kategori tersuai yang dikongsi oleh dua atau lebih pengguna.",
+    "Nothing yet.": "Belum ada.", "OK": "OK", "Pays": "Bayar", "Person": "Orang", "Receipt scanning": "Imbasan resit",
+    "Receipts are read by Gemini AI and need an internet connection. Offline, use Manual entry.":
+        "Resit dibaca oleh Gemini AI dan perlukan internet. Jika luar talian, guna Kemasukan manual.",
+    "Receipts scanned per day": "Resit diimbas sehari",
+    "Scan a receipt and IPECS reads the shop, date, total and every item. No receipt? Use manual entry.":
+        "Imbas resit dan IPECS membaca kedai, tarikh, jumlah dan setiap item. Tiada resit? Guna kemasukan manual.",
+    "Scan receipt": "Imbas resit", "Search by username or email": "Cari ikut nama pengguna atau e-mel",
+    "Shows whether people are using IPECS. A sudden drop to zero usually means sync or login is broken; a spike on one day is often duplicates (see Data quality).":
+        "Menunjukkan sama ada orang menggunakan IPECS. Jatuh mendadak ke sifar biasanya bermaksud penyegerakan atau log masuk rosak; lonjakan pada satu hari selalunya rekod berganda (lihat Kualiti data).",
+    "Standard": "Standard", "Sync and mobile accounts": "Penyegerakan dan akaun mudah alih", "Tax / charges": "Cukai / caj",
+    "Test Gemini": "Uji Gemini", "Test Supabase": "Uji Supabase",
+    "The eight standard categories are protected. Click any other category to rename or delete it.":
+        "Lapan kategori standard dilindungi. Klik kategori lain untuk menamakan semula atau memadamnya.",
+    "The items add up to {s}; the bill is {p}. The difference of {d} (tax, service charge or discount) is shared in proportion to what each person had.":
+        "Jumlah item {s}; bil ialah {p}. Beza {d} (cukai, caj perkhidmatan atau diskaun) dikongsi mengikut kadar apa yang setiap orang ambil.",
+    "Tick who had each item. A shared item (like a combo for everyone) is divided between the people ticked. Add a row for anything missing, or change a price to break a combo into parts.":
+        "Tanda siapa ambil setiap item. Item yang dikongsi (seperti set kombo untuk semua) dibahagi antara orang yang ditanda. Tambah baris untuk apa yang tiada, atau ubah harga untuk pecahkan set kombo kepada bahagian.",
+    "Use manual entry": "Guna kemasukan manual",
+    "Which categories people really use. Unused ones can be deleted.": "Kategori yang benar-benar digunakan. Yang tidak digunakan boleh dipadam.",
+    "Whole bill": "Seluruh bil", "Yes": "Ya", "nothing owed": "tiada hutang", "since": "sejak", "{k} of {n}": "{k} daripada {n}",
+    "{n} active account(s) with no transaction in 30 days: {names}": "{n} akaun aktif tanpa transaksi dalam 30 hari: {names}",
+    "{n} time(s)": "{n} kali", "{u} was deactivated.": "{u} telah dinyahaktifkan.", "{u} was reactivated.": "{u} telah diaktifkan semula.",
+    "Receipt scan": "Imbasan resit", "Get accounts from Supabase": "Ambil akaun daripada Supabase",
+})
+
+# ---- v5.2
+MS.update({
+    "A summary of each month: totals, categories, budgets and top shops.": "Ringkasan setiap bulan: jumlah, kategori, belanjawan dan kedai utama.",
+    "Activity, last 6 months": "Aktiviti, 6 bulan lepas", "Category suggestions kept": "Cadangan kategori yang dikekalkan",
+    "Fills in as users save transactions with the suggested category.": "Akan terisi apabila pengguna menyimpan transaksi dengan kategori yang dicadangkan.",
+    "Get warned about unusual spending": "Dapat amaran tentang perbelanjaan luar biasa", "No data yet.": "Belum ada data.",
+    "No report for {m} yet.": "Belum ada laporan untuk {m}.", "No split bills yet.": "Belum ada bil kongsi.",
+    "Nothing spent this month.": "Tiada perbelanjaan bulan ini.",
+    "Press Create report to make one. Months with a saved report have a ✓ in the list.":
+        "Tekan Cipta laporan untuk membuatnya. Bulan yang ada laporan disimpan bertanda ✓ dalam senarai.",
+    "Press Split a bill, or open a transaction in History and split it there.": "Tekan Kongsi bil, atau buka transaksi di Sejarah dan kongsi di situ.",
+    "Ref": "Ruj.", "Scan a receipt, every item is sorted for you": "Imbas resit, setiap item disusun untuk anda",
+    "Scan receipts, set budgets and see your spending clearly, even offline.":
+        "Imbas resit, tetapkan belanjawan dan lihat perbelanjaan dengan jelas, walaupun luar talian.",
+    "See how much is safe to spend today": "Lihat berapa yang selamat dibelanjakan hari ini", "Shared bills": "Bil yang dikongsi",
+    "Smart expense tracking for students": "Penjejak perbelanjaan pintar untuk pelajar", "Sorted": "Disusun",
+    "Spending by category · {m}": "Perbelanjaan ikut kategori · {m}", "What stood out": "Yang menonjol",
+    "When someone pays you back, record it here. One payment can cover several bills (oldest first).":
+        "Bila seseorang bayar balik, rekod di sini. Satu bayaran boleh meliputi beberapa bil (yang paling lama dahulu).",
+    "Who shared each bill and how much. Use Edit to change a person's amount or remove them.":
+        "Siapa berkongsi setiap bil dan berapa. Guna Ubah untuk menukar jumlah seseorang atau membuangnya.",
+    "Works offline · English and Bahasa Melayu · Your data stays yours": "Berfungsi luar talian · English dan Bahasa Melayu · Data anda milik anda",
+    "ringgit": "ringgit",
+})
+MS.update({"Nothing waiting.": "Tiada yang menunggu.", "Bills that are fully paid back are listed below.":
+           "Bil yang sudah dibayar penuh disenaraikan di bawah."})
+MS.update({
+    "Standard categories are seen by every user. The eight built-in ones cannot be changed; standard categories you add can be renamed or deleted. Personal categories belong to one user.":
+        "Kategori standard dilihat oleh semua pengguna. Lapan kategori terbina dalam tidak boleh diubah; kategori standard yang anda tambah boleh dinamakan semula atau dipadam. Kategori peribadi milik seorang pengguna.",
+    "Built-in": "Terbina dalam", "Added by admin": "Ditambah admin", "Personal": "Peribadi",
+    "When two or more users create a personal category with the same name, it appears here so you can make it a standard category for everyone.":
+        "Bila dua atau lebih pengguna mencipta kategori peribadi dengan nama yang sama, ia muncul di sini supaya anda boleh menjadikannya kategori standard untuk semua.",
+    "No personal category name is used by two or more users yet.": "Belum ada nama kategori peribadi yang digunakan oleh dua atau lebih pengguna.",
+    "Make standard": "Jadikan standard", "New standard category": "Kategori standard baharu",
+    "'{c}' is now a standard category for everyone. Users' records were moved to it.":
+        "'{c}' kini kategori standard untuk semua. Rekod pengguna telah dipindahkan ke situ.",
+    "Every user will see this category.": "Semua pengguna akan melihat kategori ini.", "Category name": "Nama kategori",
+    "Standard categories are the same for every user. Your own categories are only for you.":
+        "Kategori standard sama untuk semua pengguna. Kategori anda sendiri hanya untuk anda.",
+})
+MS.update({
+    "{d} · {n} day(s) left this month": "{d} · tinggal {n} hari bulan ini",
+    "Your recurring bills are included as known costs: {b}.": "Bil berulang anda dimasukkan sebagai kos yang diketahui: {b}.",
+    "includes recurring bills": "termasuk bil berulang",
+    "Worked out with Prophet from your last 12 months (at least {n} complete months per category; the current month is not counted). Active recurring bills are added as known costs. The shaded bar is the likely range.":
+        "Dikira dengan Prophet daripada 12 bulan lepas (sekurang-kurangnya {n} bulan lengkap bagi setiap kategori; bulan semasa tidak dikira). Bil berulang yang aktif ditambah sebagai kos yang diketahui. Bar berlorek ialah julat yang mungkin.",
+    "Move its {n} transaction(s) to": "Pindahkan {n} transaksinya ke",
+    "{n} transaction(s) use this category. When it is deleted they move to the category you choose here, so no spending is lost.":
+        "{n} transaksi menggunakan kategori ini. Bila ia dipadam, transaksi itu dipindahkan ke kategori yang anda pilih di sini, jadi tiada perbelanjaan hilang.",
+    "Move them to": "Pindahkan ke", "Own categories": "Kategori sendiri", "Password": "Kata laluan",
+    "Personal details": "Butiran peribadi", "Use at least 6 characters. You stay logged in on this device.":
+        "Guna sekurang-kurangnya 6 aksara. Anda kekal log masuk di peranti ini.",
+    "Language": "Bahasa", "Use the EN / BM switch at the top right.": "Guna suis EN / BM di atas kanan.",
+    "Appearance": "Paparan", "Light, dark or follow the device: app menu (⋮) → Settings.": "Cerah, gelap atau ikut peranti: menu aplikasi (⋮) → Settings.",
+    "Export": "Eksport", "Download your transactions as CSV from the Transactions page.": "Muat turun transaksi anda sebagai CSV dari page Transaksi.",
+    "Storage": "Simpanan", "Kept on this device, copied to your Supabase cloud when online.": "Disimpan di peranti ini, disalin ke awan Supabase anda bila dalam talian.",
+    "Save changes": "Simpan perubahan", "User": "Pengguna", "Admin": "Pentadbir",
+})
+MS.update({
+    "Months paid": "Bulan dibayar", "since the bill was added": "sejak bil ditambah", "Paid in the last 12 months": "Dibayar dalam 12 bulan lepas",
+    "Payment history": "Sejarah bayaran", "Not recorded": "Tiada rekod", "Skipped": "Dilangkau",
+    "Before the bill was added": "Sebelum bil ditambah", "Not due yet": "Belum sampai tarikh", "Paid {x} on {d}": "Dibayar {x} pada {d}",
+    "Add payment": "Tambah bayaran",
+    "Paid but forgot to record it? This adds the payment on the bill's day of that month.":
+        "Sudah bayar tapi lupa rekod? Ini menambah bayaran pada hari bil dalam bulan itu.",
+    "A month counts as paid when a transaction that month has the bill's name or a similar one (for example 'sewa' and 'sewa rumah').":
+        "Sesuatu bulan dikira dibayar bila ada transaksi bulan itu dengan nama bil atau nama yang serupa (contohnya 'sewa' dan 'sewa rumah').",
+    "see payments": "lihat bayaran", "Remove this forecast (Recalculate makes it again).": "Buang ramalan ini (Kira semula akan menghasilkannya lagi).",
 })

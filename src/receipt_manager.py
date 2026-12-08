@@ -22,9 +22,9 @@ def validate_upload(filename: str, size_bytes: int):
 def save_image(user_id: str, filename: str, data: bytes) -> str:
     """Save with a user-scoped, timestamp-based name to avoid collisions. Returns path relative to project."""
     ext = Path(filename).suffix.lower() or ".jpg"
-    safe = re.sub(r"[^A-Za-z0-9_-]", "", Path(filename).stem)[:30] or "receipt"
+    safe = re.sub(r"[^A-Za-z0-9_-]", "", Path(filename).stem)[:30] or "receipt"   # keep only safe characters (no ../ tricks)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-    name = f"{user_id[:8]}_{stamp}_{safe}{ext}"
+    name = f"{user_id[:8]}_{stamp}_{safe}{ext}"   # e.g. 3f2a9c1b_20261005_143210_123456_receipt.jpg
     path = RECEIPT_DIR / name
     path.write_bytes(data)
     rel = str(path.relative_to(BASE_DIR)).replace("\\", "/")

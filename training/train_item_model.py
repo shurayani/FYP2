@@ -28,11 +28,18 @@ def _base_key(name: str) -> str:
     return " ".join(sorted(w for w in re.findall(r"[a-z]+", name) if len(w) > 2))
 
 
-def train(verbose=True, seed=42):
+def train(verbose=True, seed=42, extra=None):
+    """extra = [(item name, category), ...] from items users saved (admin 'Retrain' button). A user's choice
+    replaces the dataset label for the same item name."""
     df = pd.read_csv(ITEM_DATASET_PATH).dropna(subset=["item_name", "category"])
+    if extra:
+        df = pd.concat([pd.DataFrame(extra, columns=["item_name", "category"]), df[["item_name", "category"]]],
+                       ignore_index=True)
     df["item_name"] = df["item_name"].astype(str).str.lower().str.strip()
-    df = df.drop_duplicates("item_name").reset_index(drop=True)
+    df = df.drop_duplicates("item_name").reset_index(drop=True)          # first = the user's choice
     groups = df["item_name"].map(_base_key)
+    # GroupShuffleSplit keeps item names with the same base words on the same side (train OR test), so the test
+    # is not just memorising 'milo 1kg' after seeing 'milo 2kg'
     tr, te = next(GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=seed).split(df, df["category"], groups))
     vec = TfidfVectorizer(ngram_range=(1, 2), lowercase=True, sublinear_tf=True)
     clf = MultinomialNB(alpha=1.0).fit(vec.fit_transform(df["item_name"].iloc[tr]), df["category"].iloc[tr])

@@ -1,4 +1,4 @@
-"""Database Manager - all SQLite operations for the nine IPECS tables (Section 5.6.6).
+"""Database Manager - all SQLite operations for the IPECS tables (Section 5.6.6).
 
 * UUID (TEXT) primary keys so records created on different devices never collide.
 * Every write sets updated_at; deletions are soft deletes (is_deleted = 1) so they can be synced.
@@ -20,9 +20,12 @@ SYSTEM_CATEGORIES = ["Food and Beverage", "Groceries", "Transport", "Utilities",
 ADMIN_ID = "00000000-0000-0000-0000-000000000001"
 
 # Tables that take part in synchronisation, in foreign-key order.
-SYNC_TABLES = ["users", "categories", "receipts", "transactions", "transaction_items",
+SYNC_TABLES = ["users", "categories", "receipts", "transactions", "transaction_items", "bill_splits",
+               "split_payments",
                "budgets", "recurring_bills", "reports", "anomaly_alerts", "forecasts"]
 
+# The 10 tables (CREATE TABLE IF NOT EXISTS = only created when they do not exist yet).
+# TEXT dates in ISO format (2026-10-05) sort correctly as text; REAL for money; INTEGER 0/1 for yes/no.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
@@ -149,6 +152,7 @@ def now() -> str:
 
 
 def new_id() -> str:
+    """Random UUID: practically never repeats, so a phone and a laptop can both create records offline."""
     return str(uuid.uuid4())
 
 
@@ -159,8 +163,11 @@ def category_uuid(name: str) -> str:
 
 @contextmanager
 def get_conn():
+    """Open the database for one   with get_conn() as c:   block.
+    Success -> commit (save) all changes of the block together; any error -> rollback (nothing is half-saved);
+    the connection is always closed. timeout=30: wait up to 30 s if another visitor is writing."""
     conn = sqlite3.connect(str(DB_PATH), timeout=30)
-    conn.row_factory = sqlite3.Row
+    conn.row_factory = sqlite3.Row   # rows can be read by column name: row["amount"]
     conn.execute("PRAGMA foreign_keys = ON")
     try:
         _ensure_schema(conn)
@@ -174,10 +181,12 @@ def get_conn():
 
 
 def _rows(cur):
+    """All result rows as a list of dicts (easy to put in a pandas DataFrame or show in a table)."""
     return [dict(r) for r in cur.fetchall()]
 
 
 def _row(cur):
+    """First result row as a dict, or None when nothing was found."""
     r = cur.fetchone()
     return dict(r) if r else None
 
@@ -206,7 +215,7 @@ def _create_schema(c, hash_password=None):
 
 
 def _migrate_v23(c):
-    """Patch #23: suggested category on transactions + the recurring_bills table."""
+    """Databases created by older IPECS versions get the newer column and table (safe to run every time)."""
     cols = [r[1] for r in c.execute("PRAGMA table_info(transactions)").fetchall()]
     if "predicted_category_id" not in cols:
         c.execute("ALTER TABLE transactions ADD COLUMN predicted_category_id TEXT")
@@ -225,6 +234,32 @@ CREATE TABLE IF NOT EXISTS recurring_bills (
     is_deleted INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS ix_bills_user ON recurring_bills(user_id);
+CREATE TABLE IF NOT EXISTS bill_splits (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id),
+    transaction_id TEXT NOT NULL REFERENCES transactions(id),
+    person_name TEXT NOT NULL,
+    amount REAL NOT NULL,
+    is_settled INTEGER NOT NULL DEFAULT 0,
+    settled_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    is_deleted INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_splits_tx ON bill_splits(transaction_id);
+CREATE INDEX IF NOT EXISTS ix_splits_user ON bill_splits(user_id, is_settled);
+CREATE TABLE IF NOT EXISTS split_payments (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id),
+    split_id TEXT NOT NULL REFERENCES bill_splits(id),
+    amount REAL NOT NULL,
+    paid_on TEXT NOT NULL,
+    note TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    is_deleted INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_payments_split ON split_payments(split_id);
 """)
 
 
@@ -265,6 +300,8 @@ def _log_change(conn, user_id, table, record_id, operation):
 
 
 def _insert(conn, table, data, owner_id):
+    """INSERT one record. data = {column: value}. The table and column names come from this code, never from
+    the user; the VALUES are ? parameters. Also logs the change for sync."""
     cols = ", ".join(data.keys())
     marks = ", ".join("?" for _ in data)
     conn.execute(f"INSERT INTO {table} ({cols}) VALUES ({marks})", list(data.values()))
@@ -272,6 +309,8 @@ def _insert(conn, table, data, owner_id):
 
 
 def _update(conn, table, record_id, fields, owner_id, operation="update"):
+    """UPDATE the given fields of one record, set updated_at (used by last-write-wins) and log it for sync.
+    A soft delete is also an update: fields = {"is_deleted": 1}, operation = "delete"."""
     fields = dict(fields)
     fields["updated_at"] = now()
     sets = ", ".join(f"{k}=?" for k in fields)
@@ -312,6 +351,7 @@ def username_exists(username, exclude_id=None):
 
 
 def update_user(user_id, **fields):
+    """**fields = any keyword arguments, e.g. update_user(uid, is_active=0). Only the listed columns are allowed."""
     allowed = {k: v for k, v in fields.items() if k in ("username", "email", "password", "is_active", "role")}
     if "email" in allowed:
         allowed["email"] = allowed["email"].strip().lower()
@@ -329,6 +369,7 @@ def list_users():
 # --------------------------------------------------------------------------- CATEGORIES (Module 4)
 def get_categories(user_id, include_system=True):
     """System categories + the user's own custom categories (not deleted)."""
+    # is_system=1 -> shared by everybody; otherwise only the owner's own categories
     with get_conn() as c:
         if include_system:
             cur = c.execute("SELECT * FROM categories WHERE is_deleted=0 AND (is_system=1 OR user_id=?)"
@@ -380,6 +421,7 @@ def count_category_usage(category_id, user_id=None):
         return c.execute(q, args).fetchone()[0]
 
 
+# Deleting a category never deletes spending: its transactions are first moved to another category.
 def delete_category(category_id, owner_id, reassign_to=None):
     """Soft-delete a category; optionally reassign its transactions first. Budgets/forecasts of the
     category are soft-deleted as well."""
@@ -406,6 +448,82 @@ def category_summary(user_id):
               ON t.category_id=c.id AND t.is_deleted=0 AND t.user_id=?
             WHERE c.is_deleted=0 AND (c.is_system=1 OR c.user_id=?)
             GROUP BY c.id ORDER BY c.is_system DESC, c.category_name""", (user_id, user_id)))
+
+
+def system_categories_all():
+    """Every system (shared) category, deleted ones included, so a deletion also reaches the other devices."""
+    with get_conn() as c:
+        return _rows(c.execute("SELECT * FROM categories WHERE is_system=1"))
+
+
+def popular_custom_categories(min_users=2):
+    """Custom category names that several users created on their own (e.g. 'rent' by 5 users) - candidates to
+    become a shared system category. Returns [{name, users, transactions, ids}]."""
+    with get_conn() as c:
+        rows = _rows(c.execute("""
+            SELECT LOWER(TRIM(c.category_name)) AS key, c.category_name AS name, c.id, c.user_id,
+                   (SELECT COUNT(*) FROM transactions t WHERE t.category_id=c.id AND t.is_deleted=0) AS tx
+            FROM categories c WHERE c.is_deleted=0 AND c.is_system=0"""))
+        system = {r[0] for r in c.execute("SELECT LOWER(category_name) FROM categories WHERE is_system=1 AND is_deleted=0")}
+    groups = {}
+    for r in rows:
+        if r["key"] in system:
+            continue
+        g = groups.setdefault(r["key"], {"name": r["name"], "users": set(), "transactions": 0, "cats": []})
+        g["users"].add(r["user_id"]); g["transactions"] += r["tx"]; g["cats"].append((r["id"], r["user_id"]))
+    out = [{"name": g["name"], "users": len(g["users"]), "transactions": g["transactions"], "cats": g["cats"]}
+           for g in groups.values() if len(g["users"]) >= min_users]
+    return sorted(out, key=lambda x: (-x["users"], -x["transactions"]))
+
+
+def promote_category(name, cats):
+    """Admin: turn a custom category many users made into ONE shared system category. Each user's own copy is
+    removed and its transactions, items, budgets move to the shared one. Returns (new id, affected user ids)."""
+    sid = add_category(name.strip().title() if name.islower() else name.strip(), is_system=True)
+    users = set()
+    for cid, uid in cats:
+        with get_conn() as c:
+            for b in _rows(c.execute("SELECT id FROM budgets WHERE category_id=? AND is_deleted=0", (cid,))):
+                _update(c, "budgets", b["id"], {"category_id": sid}, uid)
+        delete_category(cid, uid, reassign_to=sid)
+        users.add(uid)
+    return sid, users
+
+
+def data_quality_issues(big_amount=2000.0):
+    """Records that are probably mistakes and spoil the reports and anomaly checks (all users):
+    duplicates (same user, shop, date and amount saved twice), very large amounts, dates in the future."""
+    with get_conn() as c:
+        dup = _rows(c.execute("""
+            SELECT MIN(t.id) AS id, t.user_id, u.username, t.merchant, t.date, t.amount, COUNT(*) AS n
+            FROM transactions t JOIN users u ON u.id=t.user_id WHERE t.is_deleted=0
+            GROUP BY t.user_id, LOWER(TRIM(t.merchant)), t.date, t.amount HAVING COUNT(*) > 1"""))
+        big = _rows(c.execute("""
+            SELECT t.id, t.user_id, u.username, t.merchant, t.date, t.amount FROM transactions t
+            JOIN users u ON u.id=t.user_id WHERE t.is_deleted=0 AND t.amount >= ? ORDER BY t.amount DESC""", (big_amount,)))
+        fut = _rows(c.execute("""
+            SELECT t.id, t.user_id, u.username, t.merchant, t.date, t.amount FROM transactions t
+            JOIN users u ON u.id=t.user_id WHERE t.is_deleted=0 AND t.date > DATE('now', '+1 day')"""))
+    return {"duplicate": dup, "large": big, "future": fut}
+
+
+def alert_outcomes():
+    """How users answered anomaly alerts: {'active': n, 'reviewed': n, 'dismissed': n}.
+    Answered alerts are counted even after the user cleared them from the list."""
+    with get_conn() as c:
+        out = {"active": 0, "reviewed": 0, "dismissed": 0}
+        for st_, n in c.execute("SELECT status, COUNT(*) FROM anomaly_alerts WHERE is_deleted=0 OR status<>'active'"
+                                " GROUP BY status"):
+            out[st_] = n
+    return out
+
+
+def receipts_per_day(days=30):
+    """{date: number of receipts read by Gemini} for the last `days` days (Gemini usage / daily quota)."""
+    with get_conn() as c:
+        return {r[0]: r[1] for r in c.execute(
+            "SELECT DATE(upload_date), COUNT(*) FROM receipts WHERE is_deleted=0 AND DATE(upload_date) >= DATE('now', ?)"
+            " GROUP BY 1", (f"-{days} days",))}
 
 
 def category_summary_all():
@@ -464,11 +582,15 @@ def count_receipts_all():
 
 # --------------------------------------------------------------------------- TRANSACTIONS (Module 3)
 _TX_SELECT = """SELECT t.*, c.category_name, u.username,
-                (SELECT COUNT(*) FROM transaction_items i WHERE i.transaction_id=t.id AND i.is_deleted=0) AS item_count
+                (SELECT COUNT(*) FROM transaction_items i WHERE i.transaction_id=t.id AND i.is_deleted=0) AS item_count,
+                (SELECT COALESCE(SUM(s.amount), 0) FROM bill_splits s
+                 WHERE s.transaction_id=t.id AND s.is_deleted=0) AS others_share
                 FROM transactions t
                 JOIN categories c ON c.id=t.category_id JOIN users u ON u.id=t.user_id"""
 
 
+# is_manual: 1 = typed by the user, 0 = read from a receipt (OCR).
+# predicted_category_id: the category IPECS suggested, kept to measure real-use accuracy (Admin dashboard).
 def add_transaction(user_id, merchant, date, amount, category_id, is_manual=True, receipt_id=None,
                     predicted_category_id=None):
     tid, ts = new_id(), now()
@@ -483,6 +605,7 @@ def add_transaction(user_id, merchant, date, amount, category_id, is_manual=True
 
 def get_transactions(user_id=None, start=None, end=None, category_id=None, min_amount=None,
                      max_amount=None, is_manual=None):
+    # the SQL is built step by step: each filter that was given adds one AND ... condition and one ? value
     q = _TX_SELECT + " WHERE t.is_deleted=0"
     args = []
     if user_id:
@@ -527,6 +650,10 @@ def delete_transaction(tx_id, user_id):
             _update(c, "anomaly_alerts", a["id"], {"is_deleted": 1}, user_id, "delete")
         for it in _rows(c.execute("SELECT id FROM transaction_items WHERE transaction_id=? AND is_deleted=0", (tx_id,))):
             _update(c, "transaction_items", it["id"], {"is_deleted": 1}, user_id, "delete")
+        for sp in _rows(c.execute("SELECT id FROM bill_splits WHERE transaction_id=? AND is_deleted=0", (tx_id,))):
+            for p in _rows(c.execute("SELECT id FROM split_payments WHERE split_id=? AND is_deleted=0", (sp["id"],))):
+                _update(c, "split_payments", p["id"], {"is_deleted": 1}, user_id, "delete")
+            _update(c, "bill_splits", sp["id"], {"is_deleted": 1}, user_id, "delete")
         _update(c, "transactions", tx_id, {"is_deleted": 1}, user_id, "delete")
 
 
@@ -547,6 +674,7 @@ def get_budgets(user_id, month=None):
         return _rows(c.execute(q, args))
 
 
+# upsert = update when a budget for this category + month already exists, otherwise insert (one budget per month).
 def upsert_budget(user_id, category_id, month, amount):
     with get_conn() as c:
         ex = c.execute("SELECT id FROM budgets WHERE user_id=? AND category_id=? AND budget_month=?"
@@ -779,7 +907,7 @@ def get_items(user_id, transaction_id=None):
         return _rows(c.execute(q, args))
 
 
-# --------------------------------------------------------------------------- ADMIN DASHBOARD (patch #21)
+# --------------------------------------------------------------------------- ADMIN DASHBOARD
 def activity_by_month():
     """({'YYYY-MM': transactions}, {'YYYY-MM': receipts}) over all users."""
     with get_conn() as c:
@@ -807,12 +935,12 @@ def recent_alerts_all(limit=5):
 
 
 def alert_status_map():
-    """{transaction_id: alert status} for every alert that is not deleted (admin review queue, patch #22)."""
+    """{transaction_id: alert status} for every alert that is not deleted (admin review queue)."""
     with get_conn() as c:
         return {r[0]: r[1] for r in c.execute("SELECT transaction_id, status FROM anomaly_alerts WHERE is_deleted=0")}
 
 
-# --------------------------------------------------------------------------- PATCH #23
+# --------------------------------------------------------------------------- CLASSIFIER ACCURACY, PRICE CHECK, BILLS
 def classifier_accuracy():
     """How often users kept the category IPECS suggested (all users)."""
     with get_conn() as c:
@@ -825,6 +953,52 @@ def classifier_accuracy():
             GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 5""").fetchall()
     return {"total": n or 0, "kept": kept or 0,
             "corrections": [{"suggested": a, "chosen": b, "times": k} for a, b, k in top]}
+
+
+def merchant_category_history(user_id, merchant):
+    """Categories this user saved before for the same shop name (newest first). Used by src/personal.py.
+    Names are compared without case, spaces and punctuation, so "KFC", "kfc " and "K.F.C" count as the same shop."""
+    import re
+    key = "".join(re.findall(r"[a-z0-9]+", (merchant or "").lower()))
+    if not key:
+        return []
+    with get_conn() as c:
+        rows = _rows(c.execute("""
+            SELECT t.category_id, c.category_name, t.updated_at, t.merchant FROM transactions t
+            JOIN categories c ON c.id=t.category_id
+            WHERE t.user_id=? AND t.is_deleted=0 AND c.is_deleted=0 ORDER BY t.updated_at DESC""", (user_id,)))
+    return [r for r in rows if "".join(re.findall(r"[a-z0-9]+", (r["merchant"] or "").lower())) == key][:20]
+
+
+def merchant_rows(user_id, limit=500):
+    """(merchant, category) of the user's newest transactions, for matching shops with a similar name."""
+    with get_conn() as c:
+        return _rows(c.execute("""
+            SELECT t.merchant, t.category_id, c.category_name FROM transactions t JOIN categories c ON c.id=t.category_id
+            WHERE t.user_id=? AND t.is_deleted=0 AND c.is_deleted=0 ORDER BY t.updated_at DESC LIMIT ?""", (user_id, limit)))
+
+
+def item_category_history(user_id):
+    """(item name, category) of every receipt item this user saved, newest first. Used by src/personal.py."""
+    with get_conn() as c:
+        return _rows(c.execute("""
+            SELECT i.item_name, c.category_name FROM transaction_items i JOIN categories c ON c.id=i.category_id
+            WHERE i.user_id=? AND i.is_deleted=0 AND c.is_deleted=0 ORDER BY i.updated_at DESC""", (user_id,)))
+
+
+def correction_examples():
+    """Training examples from what users actually saved (all users on this device), for retraining:
+    merchants whose suggested category was changed by the user, and every saved receipt item."""
+    with get_conn() as c:
+        merchants = _rows(c.execute("""
+            SELECT t.merchant AS text, c.category_name AS category FROM transactions t
+            JOIN categories c ON c.id=t.category_id
+            WHERE t.is_deleted=0 AND c.is_system=1 AND t.predicted_category_id IS NOT NULL
+              AND t.category_id<>t.predicted_category_id"""))
+        items = _rows(c.execute("""
+            SELECT i.item_name AS text, c.category_name AS category FROM transaction_items i
+            JOIN categories c ON c.id=i.category_id WHERE i.is_deleted=0 AND c.is_system=1"""))
+    return merchants, items
 
 
 def get_item_history(user_id):
@@ -864,7 +1038,10 @@ def delete_bill(bill_id, user_id):
         _update(c, "recurring_bills", bill_id, {"is_deleted": 1}, user_id, "delete")
 
 
-# --------------------------------------------------------------------------- MOVE ONE ITEM (patch #26)
+# --------------------------------------------------------------------------- MOVE ONE ITEM
+# Example: a RM 50 receipt with Milo RM 20 + Panadol RM 10 + bread RM 20 (all Groceries). Moving Panadol to
+# Health creates a Health transaction of RM 50 x 10/50 = RM 10 and Groceries becomes RM 40.
+# If the receipt had a RM 5 discount (paid RM 45), Panadol's share is RM 45 x 10/50 = RM 9.
 def move_item(user_id, item_id, new_category_id):
     """Move one receipt item to another category. It joins that category's transaction for the same receipt
     (created when there is none) and the item's share of the amount moves with it; a transaction left without
@@ -912,3 +1089,177 @@ def move_item(user_id, item_id, new_category_id):
             return "merged"
         _update(c, "transactions", tx["id"], {"amount": round(total - moved, 2)}, user_id)
         return "merged" if sibling is not None else "moved"
+
+
+# --------------------------------------------------------------------------- SPLIT BILLS
+# Example: you pay RM 60 for a dinner shared with Aina and Mira. Two BILL_SPLITS rows (Aina RM 20, Mira RM 20)
+# record what they owe you. The transaction keeps RM 60 (what left your wallet), but budgets, reports, Z-scores
+# and forecasts use your share: RM 60 - RM 40 = RM 20 (see analytics.transactions_df).
+# Money paid back is recorded in SPLIT_PAYMENTS (amount + date + note), so part payments are possible and the
+# history can be checked later: Aina pays RM 5 on 3 Dec and RM 15 on 10 Dec -> paid RM 20, remaining RM 0.
+# is_settled is kept up to date (1 = nothing left to pay). Paying back never changes your share, because the
+# friends' part was never your expense. Friends are only names: no IPECS account needed, records stay private.
+def _name(person_name) -> str:
+    return " ".join(str(person_name).split())[:40]
+
+
+def _refresh_settled(c, split_id, user_id):
+    """is_settled = 1 when the payments cover the amount owed."""
+    sp = _row(c.execute("SELECT amount, is_settled FROM bill_splits WHERE id=?", (split_id,)))
+    if not sp:
+        return
+    paid = float(c.execute("SELECT COALESCE(SUM(amount), 0) FROM split_payments WHERE split_id=? AND is_deleted=0",
+                           (split_id,)).fetchone()[0])
+    settled = int(paid + 0.005 >= float(sp["amount"]))
+    if settled != int(sp["is_settled"]):
+        _update(c, "bill_splits", split_id, {"is_settled": settled, "settled_at": now() if settled else None}, user_id)
+
+
+def add_split(user_id, transaction_id, person_name, amount):
+    sid, ts = new_id(), now()
+    with get_conn() as c:
+        _insert(c, "bill_splits", dict(id=sid, user_id=user_id, transaction_id=transaction_id,
+                                       person_name=_name(person_name), amount=round(float(amount), 2),
+                                       is_settled=0, settled_at=None, created_at=ts, updated_at=ts, is_deleted=0),
+                user_id)
+    return sid
+
+
+def get_splits(user_id, transaction_id=None, settled=None):
+    """Splits with what was paid back so far ('paid') and what is still owed ('remaining')."""
+    q = ("SELECT s.*, t.merchant, t.date, t.amount AS bill_amount,"
+         " (SELECT COALESCE(SUM(p.amount), 0) FROM split_payments p WHERE p.split_id=s.id AND p.is_deleted=0) AS paid"
+         " FROM bill_splits s JOIN transactions t ON t.id=s.transaction_id"
+         " WHERE s.is_deleted=0 AND t.is_deleted=0 AND s.user_id=?")
+    args = [user_id]
+    if transaction_id:
+        q += " AND s.transaction_id=?"
+        args.append(transaction_id)
+    if settled is not None:
+        q += " AND s.is_settled=?"
+        args.append(int(settled))
+    q += " ORDER BY t.date DESC, s.created_at"
+    with get_conn() as c:
+        rows = _rows(c.execute(q, args))
+    for r in rows:
+        if r["is_settled"] and r["paid"] <= 0:          # marked paid before payments were recorded
+            r["paid"] = float(r["amount"])
+        r["paid"] = round(float(r["paid"]), 2)
+        r["remaining"] = round(max(float(r["amount"]) - r["paid"], 0.0), 2)
+    return rows
+
+
+def split_total(transaction_id):
+    """What the other people owe on one transaction (paid back or not)."""
+    with get_conn() as c:
+        return float(c.execute("SELECT COALESCE(SUM(amount), 0) FROM bill_splits WHERE transaction_id=?"
+                               " AND is_deleted=0", (transaction_id,)).fetchone()[0])
+
+
+def update_split(split_id, user_id, person_name=None, amount=None):
+    fields = {}
+    if person_name is not None:
+        fields["person_name"] = _name(person_name)
+    if amount is not None:
+        fields["amount"] = round(float(amount), 2)
+    with get_conn() as c:
+        _update(c, "bill_splits", split_id, fields, user_id)
+        _refresh_settled(c, split_id, user_id)
+
+
+def delete_split(split_id, user_id):
+    with get_conn() as c:
+        for p in _rows(c.execute("SELECT id FROM split_payments WHERE split_id=? AND is_deleted=0", (split_id,))):
+            _update(c, "split_payments", p["id"], {"is_deleted": 1}, user_id, "delete")
+        _update(c, "bill_splits", split_id, {"is_deleted": 1}, user_id, "delete")
+
+
+def add_payment(user_id, split_id, amount, paid_on=None, note=None):
+    """Money paid back for one split (can be part of what is owed)."""
+    pid, ts = new_id(), now()
+    with get_conn() as c:
+        _insert(c, "split_payments", dict(id=pid, user_id=user_id, split_id=split_id, amount=round(float(amount), 2),
+                                          paid_on=str(paid_on or datetime.now().date()),
+                                          note=(note or "").strip()[:80] or None,
+                                          created_at=ts, updated_at=ts, is_deleted=0), user_id)
+        _refresh_settled(c, split_id, user_id)
+    return pid
+
+
+def same_person(a, b) -> bool:
+    return _name(a).lower() == _name(b).lower()
+
+
+def pay_person(user_id, person_name, amount, paid_on=None, note=None):
+    """One payment from a friend who owes on several bills: it pays the OLDEST bills first.
+    Aina owes RM 20 (1 Dec) + RM 15 (5 Dec) and pays RM 30 -> 1 Dec fully paid, 5 Dec RM 10 of RM 15.
+    Returns [(split_id, amount used)]; never more than what she still owes."""
+    left = round(float(amount), 2)
+    used = []
+    open_ = [s_ for s_ in get_splits(user_id, settled=False) if same_person(s_["person_name"], person_name)]
+    for s_ in sorted(open_, key=lambda x: (x["date"], x["created_at"])):
+        if left <= 0.005:
+            break
+        part = round(min(left, s_["remaining"]), 2)
+        if part > 0:
+            add_payment(user_id, s_["id"], part, paid_on, note)
+            used.append((s_["id"], part))
+            left = round(left - part, 2)
+    return used
+
+
+def set_split_settled(split_id, user_id, settled=True):
+    """'Paid in full' records a payment for whatever is left; settled=False removes this split's payments."""
+    sp = [s_ for s_ in get_splits(user_id) if s_["id"] == split_id]
+    if not sp:
+        return
+    if settled and sp[0]["remaining"] > 0:
+        add_payment(user_id, split_id, sp[0]["remaining"])
+    elif not settled:
+        with get_conn() as c:
+            for p in _rows(c.execute("SELECT id FROM split_payments WHERE split_id=? AND is_deleted=0", (split_id,))):
+                _update(c, "split_payments", p["id"], {"is_deleted": 1}, user_id, "delete")
+            _update(c, "bill_splits", split_id, {"is_settled": 0, "settled_at": None}, user_id)
+
+
+def settle_person(user_id, person_name):
+    """Everything one person still owes is paid back now. Names are matched without case ('aina' = 'Aina')."""
+    owed = [s_ for s_ in get_splits(user_id, settled=False) if same_person(s_["person_name"], person_name)]
+    for s_ in owed:
+        set_split_settled(s_["id"], user_id, True)
+    return len(owed)
+
+
+def get_payments(user_id, split_id=None):
+    q = ("SELECT p.*, s.person_name, t.merchant, t.date AS bill_date FROM split_payments p"
+         " JOIN bill_splits s ON s.id=p.split_id JOIN transactions t ON t.id=s.transaction_id"
+         " WHERE p.is_deleted=0 AND s.is_deleted=0 AND t.is_deleted=0 AND p.user_id=?")
+    args = [user_id]
+    if split_id:
+        q += " AND p.split_id=?"
+        args.append(split_id)
+    q += " ORDER BY p.paid_on DESC, p.created_at DESC"
+    with get_conn() as c:
+        return _rows(c.execute(q, args))
+
+
+def delete_payment(payment_id, user_id):
+    with get_conn() as c:
+        p = _row(c.execute("SELECT split_id FROM split_payments WHERE id=?", (payment_id,)))
+        _update(c, "split_payments", payment_id, {"is_deleted": 1}, user_id, "delete")
+        if p:
+            _refresh_settled(c, p["split_id"], user_id)
+
+
+def split_people(user_id):
+    """Names used before, most recent first (suggestions when splitting a new bill)."""
+    with get_conn() as c:
+        rows = _rows(c.execute("SELECT person_name FROM bill_splits WHERE user_id=? AND is_deleted=0"
+                               " ORDER BY created_at DESC", (user_id,)))
+    seen, out = set(), []
+    for r in rows:
+        k = r["person_name"].lower()
+        if k not in seen:
+            seen.add(k)
+            out.append(r["person_name"])
+    return out

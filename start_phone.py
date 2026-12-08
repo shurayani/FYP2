@@ -1,4 +1,4 @@
-"""Start IPECS so you can open it on your PHONE (patch #13).
+"""Start IPECS so you can open it on your PHONE.
 
     python start_phone.py            same Wi-Fi: prints http://<this computer>:8501 - open it in the phone browser.
                                      Works, but phones only add a SHORTCUT from an http:// link.

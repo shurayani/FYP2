@@ -1,0 +1,53 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent}</style></head>
+<body>
+<script>
+  // Keeps <html data-ipecs-theme="light|dark"> on the main page in step with the theme the user picked in the app
+  // menu, so the IPECS colours (assets/ipecs.css) switch at once, without waiting for the next rerun.
+  var P = null, D = null;
+  try { P = window.parent; D = P.document; } catch (e) {}
+  function send(type, data) { window.parent.postMessage(Object.assign({isStreamlitMessage: true, type: type}, data), "*"); }
+  function lum(rgb) {
+    var m = (rgb || "").match(/\d+(\.\d+)?/g);
+    if (!m || m.length < 3) return null;
+    if (m.length > 3 && parseFloat(m[3]) === 0) return null;          // transparent: no answer
+    return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255;
+  }
+  function apply(mode) {
+    if (D && mode && D.documentElement.getAttribute("data-ipecs-theme") !== mode)
+      D.documentElement.setAttribute("data-ipecs-theme", mode);
+  }
+  function detect() {                    // the page background tells which theme is showing
+    if (!D) return;
+    var app = D.querySelector(".stApp") || D.body;
+    var l = lum(P.getComputedStyle(app).backgroundColor);
+    if (l !== null) apply(l < 0.5 ? "dark" : "light");
+  }
+  // one watcher for the whole session, created inside the main window so it keeps running after this frame goes
+  var WATCH = "try{var a=document.querySelector('.stApp')||document.body;" +
+              "var m=(getComputedStyle(a).backgroundColor||'').match(/\\d+(\\.\\d+)?/g);" +
+              "if(m&&m.length>=3&&!(m.length>3&&parseFloat(m[3])===0)){" +
+              "var l=(0.2126*m[0]+0.7152*m[1]+0.0722*m[2])/255,v=l<0.5?'dark':'light';" +
+              "if(document.documentElement.getAttribute('data-ipecs-theme')!==v)" +
+              "document.documentElement.setAttribute('data-ipecs-theme',v);}}catch(e){}";
+  if (D && !P.__ipecsThemeWatch) {
+    try {
+      var sc = D.createElement("script");
+      sc.id = "ipecs-theme-watch";
+      sc.textContent = "if(!window.__ipecsThemeWatch){window.__ipecsThemeWatch=setInterval(function(){" + WATCH + "},400);}";
+      D.head.appendChild(sc);
+    } catch (e) {}
+  }
+  detect();
+  window.addEventListener("message", function (e) {
+    if (e.data && e.data.type === "streamlit:render") {
+      var th = e.data.theme;
+      if (th && th.base) apply(th.base === "dark" ? "dark" : "light");
+      detect();
+      send("streamlit:setFrameHeight", {height: 0});
+    }
+  });
+  send("streamlit:componentReady", {apiVersion: 1});
+  send("streamlit:setFrameHeight", {height: 0});
+</script>
+</body></html>

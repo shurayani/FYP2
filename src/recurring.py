@@ -1,4 +1,4 @@
-"""Recurring bills (patch #23): REMINDERS, never automatic transactions.
+"""Recurring bills: REMINDERS, never automatic transactions.
 
 Every month IPECS reminds the user of each active bill (from 3 days before its day of the month). The user
 then confirms it (a transaction is added), changes this month's amount (optionally for the following months
@@ -48,6 +48,54 @@ def confirm(bill, user_id, amount=None, keep_amount=False, today: date = None):
         fields["amount"] = amt
     db.update_bill(bill["id"], user_id, **fields)
     return tid
+
+
+def _add_months(month: str, n: int) -> str:
+    y, m = map(int, month.split("-"))
+    i = y * 12 + (m - 1) + n
+    return f"{i // 12:04d}-{i % 12 + 1:02d}"
+
+
+def payment_history(user_id, bill, months: int = 12, today: date = None):
+    """Month by month (newest first): was this bill paid? A month counts as paid when a transaction in that month has
+    the bill's name or a similar one ('sewa' and 'sewa rumah'), whether it was added from the reminder or typed in.
+    Returns [{"month", "status": paid | skipped | missing | before, "date", "amount"}]. 'before' = before the bill
+    was added to IPECS (nothing expected then, but a payment found is still shown)."""
+    from src.personal import _words, norm
+    today = today or date.today()
+    words = _words(bill["name"]) or set(norm(bill["name"]).split())
+    cur = month_key(today)
+    start = _add_months(cur, -(months - 1))
+    rows = db.get_transactions(user_id, start=f"{start}-01")
+    found = {}
+    for r in rows:
+        w = _words(r["merchant"]) or set(norm(r["merchant"]).split())
+        if w and words and (w <= words or words <= w):
+            found.setdefault(r["date"][:7], []).append(r)
+    created = (bill.get("created_at") or "")[:7]
+    out = []
+    for i in range(months):
+        m = _add_months(cur, -i)
+        hits = found.get(m, [])
+        if hits:
+            out.append({"month": m, "status": "paid", "date": hits[-1]["date"], "amount": sum(float(x["amount"]) for x in hits),
+                        "count": len(hits)})
+        elif m == cur and bill.get("last_handled_month") == cur:
+            out.append({"month": m, "status": "skipped", "date": None, "amount": 0.0, "count": 0})
+        elif created and m < created:
+            out.append({"month": m, "status": "before", "date": None, "amount": 0.0, "count": 0})
+        elif m == cur and due_date(bill, today) > today:
+            out.append({"month": m, "status": "upcoming", "date": None, "amount": 0.0, "count": 0})
+        else:
+            out.append({"month": m, "status": "missing", "date": None, "amount": 0.0, "count": 0})
+    return out
+
+
+def record_month(bill, user_id, month: str):
+    """Add a payment that was forgotten for an earlier month (dated on the bill's day in that month)."""
+    y, m = map(int, month.split("-"))
+    day = min(int(bill["day_of_month"]), calendar.monthrange(y, m)[1])
+    return db.add_transaction(user_id, bill["name"], date(y, m, day), float(bill["amount"]), bill["category_id"], is_manual=True)
 
 
 def skip(bill, user_id, today: date = None):

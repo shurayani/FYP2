@@ -6,7 +6,6 @@ cd "$(dirname "$0")"
 source .venv/bin/activate
 python -m pip install --upgrade pip
 pip install -r requirements.txt
-pip install -r requirements-ocr.txt || echo "[WARNING] PaddleOCR install failed - IPECS still runs; use Gemini or manual entry."
 [ -f .env ] || cp .env.example .env
 python training/train_model.py
 streamlit run app.py

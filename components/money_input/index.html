@@ -2,18 +2,20 @@
 <html>
 <head>
 <meta charset="utf-8">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap">
 <style>
   html, body { margin: 0; padding: 0; background: transparent; }
-  body { font-family: "Figtree", "Source Sans Pro", "Source Sans 3", -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
-  #label { font-size: 14px; line-height: 20px; color: #16253D; margin-bottom: 4px; }
+  /* colours come from the app's light / dark theme (sent by Streamlit with every render) */
+  :root { --text: #1F2A24; --field: #FFFDF8; --line: #DAD5CB; --primary: #1E4D3A; }
+  body { font-family: "Inter", -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: var(--text); }
+  #label { font-size: 14px; line-height: 20px; color: var(--text); margin-bottom: 4px; }
   #box { display: flex; align-items: center; box-sizing: border-box; height: 40px; padding: 0 12px;
-         background: #FFFFFF; border: 1px solid #D3DCDA; border-radius: 8px; }
-  #box.focus { border-color: #0F7B6C; }
+         background: var(--field); border: 1px solid var(--line); border-radius: 6px; }
+  #box.focus { border-color: var(--primary); }
   #box.disabled { opacity: .5; }
-  #prefix { color: rgba(49, 51, 63, 0.6); font-size: 16px; margin-right: 8px; user-select: none; }
+  #prefix { color: var(--text); opacity: .6; font-size: 16px; margin-right: 8px; user-select: none; }
   #amt { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 16px;
-         color: #16253D; text-align: right; }
+         color: var(--text); text-align: right; }
 </style>
 </head>
 <body>
@@ -77,6 +79,14 @@
   window.addEventListener("message", function (e) {
     if (!e.data || e.data.type !== "streamlit:render") return;
     var a = e.data.args || {};
+    var th = e.data.theme;
+    if (th) {
+      var r = document.documentElement.style;
+      if (th.textColor) r.setProperty("--text", th.textColor);
+      if (th.secondaryBackgroundColor) r.setProperty("--field", th.secondaryBackgroundColor);
+      if (th.primaryColor) r.setProperty("--primary", th.primaryColor);
+      if (th.textColor) r.setProperty("--line", "color-mix(in srgb, " + th.textColor + " 20%, transparent)");
+    }
     labelEl.textContent = a.label || "";
     labelEl.style.display = a.label ? "block" : "none";
     input.disabled = !!a.disabled;

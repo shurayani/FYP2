@@ -7,3 +7,8 @@ data/*.pkl
 receipts/*
 !receipts/.gitkeep
 data/*.txt
+data/logs/
+data/window/
+desktop/build/
+desktop/dist/
+desktop/Output/
