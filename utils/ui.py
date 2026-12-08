@@ -588,14 +588,24 @@ MOBILE_CSS = """
 [class*="st-key-mnav_"] [data-testid="stPageLink-NavLink"] p { font-size:0.62rem !important; font-weight:600; color:var(--muted);
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
 [class*="st-key-mnav_"] [data-testid="stIconMaterial"] { font-size:1.45rem; color:var(--muted); }
-[class*="st-key-mnav_"][class*="_on"] p, [class*="st-key-mnav_"][class*="_on"] [data-testid="stIconMaterial"] { color:var(--brand) !important; }
+[class*="st-key-mnav_"][class*="_on"]:not([class*="mnav_scan"]) p, [class*="st-key-mnav_"][class*="_on"]:not([class*="mnav_scan"]) [data-testid="stIconMaterial"] { color:var(--brand) !important; }
 /* the round Scan button in the middle */
 [class*="st-key-mnav_scan"] { display:flex; justify-content:center; }
 [class*="st-key-mnav_scan"] button { width:60px !important; height:60px !important; min-height:0 !important; border-radius:50% !important;
   margin-top:-30px; background:var(--brand) !important; color:#fff !important; border:4px solid var(--page) !important;
   box-shadow:0 10px 22px rgba(11,107,79,.4); padding:0 !important; flex-direction:column; font-size:0 !important; }
-[class*="st-key-mnav_scan"] button p { font-size:0 !important; }
-[class*="st-key-mnav_scan"] button [data-testid="stIconMaterial"] { font-size:1.7rem !important; color:#fff !important; margin:0 !important; }
+/* only the icon shows inside the circle: hide the label so the icon sits in the exact centre */
+[class*="st-key-mnav_scan"] button, [class*="st-key-mnav_scan"] button > div { display:flex !important; align-items:center !important;
+  justify-content:center !important; gap:0 !important; }
+[class*="st-key-mnav_scan"] button > div { width:100%; height:100%; margin:0 !important; padding:0 !important; }
+[class*="st-key-mnav_scan"] button [data-testid="stMarkdownContainer"], [class*="st-key-mnav_scan"] button p { display:none !important; }
+[class*="st-key-mnav_scan"] button span:has([data-testid="stIconMaterial"]), [class*="st-key-mnav_scan"] button [data-testid="stIconMaterial"] {
+  margin:0 !important; padding:0 !important; line-height:1 !important; }
+.st-key-mnav [class*="st-key-mnav_scan"] button [data-testid="stIconMaterial"] { font-size:1.7rem !important; color:#fff !important; }
+[class*="st-key-mnav_scan"] button:hover, [class*="st-key-mnav_scan"] button:focus, [class*="st-key-mnav_scan"] button:active {
+  background:var(--brand) !important; color:#fff !important; border-color:var(--page) !important; }
+/* on the Receipts page the circle gets a ring so you can see you are there */
+[class*="st-key-mnav_scan_on"] button { box-shadow:0 0 0 3px var(--brand-soft), 0 10px 22px rgba(11,107,79,.4) !important; }
 
 /* language switch on the left: on Streamlit Cloud the right side of the top bar has its own buttons */
 .st-key-langbar { left:10px !important; right:auto !important; }
