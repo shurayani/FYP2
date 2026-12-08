@@ -3,7 +3,14 @@
 import os
 import shutil
 import sys
+import time
 from pathlib import Path
+
+# Dates and times follow Malaysia, also on a hosted server whose clock runs in UTC (Streamlit Cloud):
+# otherwise "today" would still be yesterday until 8 am and the greeting would say "Good evening" in the morning.
+if hasattr(time, "tzset") and not os.environ.get("TZ"):
+    os.environ["TZ"] = os.getenv("IPECS_TZ", "Asia/Kuala_Lumpur")
+    time.tzset()
 
 # CODE_DIR holds the program files. BASE_DIR holds what the app writes (.env, data/, receipts/).
 # They are the same folder when IPECS runs from the source code. In the desktop app (IPECS.exe, see desktop/)

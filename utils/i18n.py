@@ -917,3 +917,5 @@ MS.update({
         "Sesuatu bulan dikira dibayar bila ada transaksi bulan itu dengan nama bil atau nama yang serupa (contohnya 'sewa' dan 'sewa rumah').",
     "see payments": "lihat bayaran", "Remove this forecast (Recalculate makes it again).": "Buang ramalan ini (Kira semula akan menghasilkannya lagi).",
 })
+MS.update({"Home": "Utama", "Scan": "Imbas", "Add": "Tambah", "Split bill": "Kongsi", "Bills": "Bil", "Recent": "Terkini",
+           "{name} owes you": "{name} berhutang", "Unusual for {c}": "Luar biasa bagi {c}", "Check": "Semak", "overdue": "lewat"})

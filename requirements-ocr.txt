@@ -1,3 +1,0 @@
-# Offline OCR engine (PaddleOCR). Large download (~1 GB incl. PaddlePaddle).
-paddlepaddle>=3.0
-paddleocr>=3.0

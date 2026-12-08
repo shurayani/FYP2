@@ -68,6 +68,69 @@ def page_link(path, **kw):
     st.page_link(path, **kw)
 
 
+def mobile_home(user, hello, total, budget_total, pct, safe_today, all_tx, owed, owed_total, active_alerts):
+    """Home of the mobile version, laid out like a banking app: greeting, the month in one green card, four quick
+    actions, what needs attention, the latest transactions."""
+    from src import recurring
+    from utils import tx_detail
+    uid = user["id"]
+    st.markdown(f"<div class='m-top'><div><div class='m-date'>{ui._esc(ui.full_date(date.today()))}</div>"
+                f"<div class='m-hello'>{ui._esc(hello)}, {ui._esc(user['username'])}</div></div>"
+                f"<div class='m-av'>{ui._esc(user['username'][:1].upper())}</div></div>", unsafe_allow_html=True)
+    if st.session_state.get("tx_flash"):
+        st.success(st.session_state.pop("tx_flash"))
+    bar = f"<div class='h-bar'><i style='width:{max(0, min(100, pct)):.0f}%'></i></div>" if budget_total else ""
+    left = ui.money(max(budget_total - total, 0)) if budget_total else "—"
+    safe = ui.money(safe_today) if budget_total else "—"
+    ui.link_tile("m_hero", f"<div class='hero m-hero'><div class='h-l'><div class='h-label'>{t('Spent this month')}</div>"
+                 f"<div class='h-big'>{ui.money(total)}</div>{bar}<div class='m-hrow'><div>{t('Safe to spend today')}<b>{safe}</b></div>"
+                 f"<div style='text-align:right'>{t('Budget left')}<b>{left}</b></div></div></div></div>", "views/5_Budget.py")
+    lang = st.session_state.get("lang", "en")
+    with st.container(key="m_quick", horizontal=True):
+        for key, label, icon, page, state in [
+                ("scan", t("Scan"), "document_scanner", "views/2_Receipts.py", {"_view_rc_view": "ocr", f"rc_view_{lang}": "ocr"}),
+                ("add", t("Add"), "add", "views/2_Receipts.py", {"_view_rc_view": "manual", f"rc_view_{lang}": "manual"}),
+                ("split", t("Split bill"), "call_split", "views/3_Transactions.py", {"_view_tx_view": "split", f"tx_view_{lang}": "split"}),
+                ("bills", t("Bills"), "event_repeat", "views/3_Transactions.py", {"_view_tx_view": "bills", f"tx_view_{lang}": "bills"})]:
+            with st.container(key=f"qa_{key}"):
+                if st.button(label, key=f"qa_btn_{key}", icon=f":material/{icon}:"):
+                    for k, v in state.items():
+                        st.session_state[k] = v
+                    st.switch_page(page)
+
+    attention = []
+    for b in recurring.due_bills(uid):
+        when = t("overdue") if b["overdue"] else t("due {d}", d=f"{b['due'].day} {b['due']:%b}")
+        attention.append(ui.row_html(ui.badge(b["category_name"]), b["name"], f"{ui.cat_label(b['category_name'])} · {when}",
+                                     ui.money(b["amount"]), flat=True))
+    people = {}
+    for o in owed:
+        people.setdefault(o["person_name"], []).append(o)
+    for name, rows in list(people.items())[:2]:
+        attention.append(ui.row_html(f"<span class='tx-badge' style='background:var(--brand-soft);color:var(--brand)'>{ui._esc(name[:1].upper())}</span>",
+                                     t("{name} owes you", name=name), ", ".join(r["merchant"] for r in rows),
+                                     ui.money(sum(r["remaining"] for r in rows)), flat=True))
+    for a in active_alerts[:2]:
+        attention.append(ui.row_html(ui.badge(a["category_name"]), a["merchant"], t("Unusual for {c}", c=ui.cat_label(a["category_name"])),
+                                     ui.money(a["amount"]), "", ui.pill(t("Check"), "red"), flat=True))
+    if attention:
+        st.markdown(ui.sec(t("Needs attention")), unsafe_allow_html=True)
+        with st.container(key="card_m_attention"):
+            st.markdown("".join(attention), unsafe_allow_html=True)
+            if active_alerts:
+                st.page_link("views/7_Anomaly_Alerts.py", label=t("Review alerts"))
+    h1, h2 = st.columns([3, 1], vertical_alignment="center")
+    h1.markdown(ui.sec(t("Recent")), unsafe_allow_html=True)
+    with h2:
+        st.page_link("views/3_Transactions.py", label=t("See all"))
+    with st.container(key="card_m_recent"):
+        if not all_tx:
+            st.markdown(ui.empty(t("No transactions yet."), t("Scan a receipt or add an expense to get started.")),
+                        unsafe_allow_html=True)
+        for r in all_tx[:5]:
+            tx_detail.tx_row(uid, r, "m", flat=True, show_date=True)
+
+
 def dashboard():
     user = ui.require_login()
     # ADMIN DASHBOARD: 4 number cards, suggestion accuracy, activity chart, OCR engines, newest users, latest alerts
@@ -177,6 +240,8 @@ def dashboard():
 
     hour = __import__("datetime").datetime.now().hour
     hello = t("Good morning") if hour < 12 else t("Good afternoon") if hour < 18 else t("Good evening")
+    if IS_MOBILE:
+        return mobile_home(user, hello, total, budget_total, pct, safe_today, all_tx, owed, owed_total, active_alerts)
     actions = ui.page_header(f"{hello}, {user['username']}",
                              t("{d} · {n} day(s) left this month", d=ui.full_date(date.today()), n=days_left))
     with actions:
@@ -244,9 +309,7 @@ def dashboard():
                 st.page_link("views/5_Budget.py", label=t("Manage"))
             st.markdown(ui.budget_rows(pace), unsafe_allow_html=True)
 
-    if IS_MOBILE:                               # the mobile version: the essentials only
-        recent_box(5)
-        budget_box()
+    if IS_MOBILE:                               # the mobile version: a phone app home (see mobile_home)
         return
 
     c1, c2 = st.columns([3, 2], gap="medium")
@@ -355,8 +418,9 @@ def nav_item(page, label=None):
         st.page_link(page, label=label, icon=icon)
 
 
-# logged out (login page): no sidebar at all - the login page has its own brand panel
-with (st.sidebar if user else st.container(key="nosidebar")):
+# logged out (login page): no sidebar at all - the login page has its own brand panel.
+# Mobile version: no sidebar either - a bar at the bottom of the screen, like a phone app (mobile_nav below).
+with (st.sidebar if user and not IS_MOBILE else st.container(key="nosidebar")):
     st.markdown(ui.sidebar_brand(), unsafe_allow_html=True)
     if user:
         initial = user["username"][:1].upper()
@@ -400,6 +464,33 @@ with (st.sidebar if user else st.container(key="nosidebar")):
         st.session_state.clear()
         st.session_state.update(keep)
         st.rerun()
+
+def mobile_nav():
+    """Phone app style bar at the bottom: Home · Transactions · (Scan) · Budgets · Account."""
+    by_path = {p_.url_path: p_ for p_ in pages}
+    items = [("dashboard", t("Home"), "home"), ("Transactions", t("Transactions"), "swap_horiz"), ("scan", t("Scan"), None),
+             ("Budget", t("Budgets"), "account_balance_wallet"), ("Account", t("Account"), "person")]
+    with st.container(key="mnav", horizontal=True):
+        for path, label, icon in items:
+            if path == "scan":
+                with st.container(key="mnav_scan" + ("_on" if nav.title == t("Receipts") else "")):
+                    if st.button(label, key="mnav_scan_btn", icon=":material/document_scanner:"):
+                        st.session_state["_view_rc_view"] = "ocr"
+                        st.session_state[f"rc_view_{st.session_state.get('lang', 'en')}"] = "ocr"
+                        st.switch_page(by_path["Receipts"])
+                continue
+            page = by_path.get(path) or (account_page if path == "Account" else None)
+            if page is None:
+                continue
+            on = page.title == nav.title
+            with st.container(key=f"mnav_{path.lower()}" + ("_on" if on else "")):
+                st.page_link(page, label=label, icon=f":material/{icon}:")
+
+
+if user and IS_MOBILE and user["role"] != "admin":
+    st.markdown("<style>" + ui.MOBILE_CSS + "</style>", unsafe_allow_html=True)
+    mobile_nav()
+
 
 def _keep_language():
     """Clicking the selected language again would leave none selected: keep the previous one."""

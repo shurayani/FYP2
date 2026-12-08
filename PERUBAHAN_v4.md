@@ -180,5 +180,13 @@ fon Inter untuk semua teks (serif Lora dibuang), nombor sejajar, kurang teks pen
 - Forecast: butang padam kecil dalam setiap baris (tiada lagi senarai "Manage saved forecasts" yang tertutup sendiri).
 - Sync status: tarikh/masa "Last sync" muat dalam satu baris.
 
+## 18. Versi phone (mobile) ala app (8 Dis)
+- Tiada sidebar di versi mobile; **bar menu bawah**: Home · Transactions · butang bulat **Scan** · Budgets · Account.
+- **Home mobile**: tarikh + salam + avatar, kad hijau (Spent this month, Safe to spend today, Budget left), 4 butang
+  pantas (Scan · Add · Split · Bills), "Needs attention" (bil sampai tarikh, siapa berhutang, amaran), 5 transaksi terkini.
+- Satu lajur sempit, tajuk page lebih kecil tanpa penerangan panjang; butiran transaksi muncul dari bawah skrin.
+- Masa dan tarikh ikut Malaysia walaupun pelayan Streamlit Cloud guna UTC (`IPECS_TZ`, lalai Asia/Kuala_Lumpur).
+- Versi laptop tidak berubah.
+
 ## Ujian
 7/7 automated test lulus; semua page dijalankan untuk user dan admin dalam mod laptop dan mobile (EN dan BM) tanpa ralat; kiraan safe-to-spend, savings goal, memori peribadi, retrain, tarik akaun dan skrip evaluation disemak dengan contoh.

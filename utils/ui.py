@@ -566,3 +566,55 @@ def auth_panel() -> str:
             f"<div class='auth-feats'>{feat_html}</div>"
             f"<div class='auth-trust'>{_esc(t('Works offline · English and Bahasa Melayu · Your data stays yours'))}</div></div>"
             f"<div class='auth-art'>{receipt}{cards}</div></div>")
+
+
+# ---------------------------------------------------------------- mobile version (phone app layout)
+MOBILE_CSS = """
+/* one narrow column, room at the bottom for the menu bar; page headers smaller, no long subtitles */
+[data-testid="stMainBlockContainer"], .block-container { max-width:600px !important; padding:0.6rem 0.9rem 6.5rem !important; }
+[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [data-testid="stExpandSidebarButton"] { display:none !important; }
+.ph-title { font-size:1.45rem; } .ph-sub { display:none; }
+/* the page title is enough on a phone; its action buttons sit in one row under it */
+
+/* bottom menu bar */
+.st-key-mnav { position:fixed !important; left:0; right:0; bottom:0; z-index:999990; height:74px; padding:6px 6px 12px;
+  background:var(--surface); border-top:1px solid var(--line); box-shadow:0 -6px 18px rgba(16,24,40,.06);
+  display:flex !important; flex-wrap:nowrap !important; justify-content:space-around; align-items:center; gap:0 !important; }
+.st-key-mnav > div { flex:1 1 0 !important; width:auto !important; min-width:0 !important; }
+[class*="st-key-mnav_"] [data-testid="stPageLink-NavLink"] { flex-direction:column; gap:2px; padding:4px 0; background:transparent !important;
+  border:0; justify-content:center; }
+[class*="st-key-mnav_"] [data-testid="stPageLink-NavLink"] p { font-size:0.66rem !important; font-weight:600; color:var(--muted); }
+[class*="st-key-mnav_"] [data-testid="stIconMaterial"] { font-size:1.45rem; color:var(--muted); }
+[class*="st-key-mnav_"][class*="_on"] p, [class*="st-key-mnav_"][class*="_on"] [data-testid="stIconMaterial"] { color:var(--brand) !important; }
+/* the round Scan button in the middle */
+[class*="st-key-mnav_scan"] { display:flex; justify-content:center; }
+[class*="st-key-mnav_scan"] button { width:60px !important; height:60px !important; min-height:0 !important; border-radius:50% !important;
+  margin-top:-30px; background:var(--brand) !important; color:#fff !important; border:4px solid var(--page) !important;
+  box-shadow:0 10px 22px rgba(11,107,79,.4); padding:0 !important; flex-direction:column; font-size:0 !important; }
+[class*="st-key-mnav_scan"] button p { font-size:0 !important; }
+[class*="st-key-mnav_scan"] button [data-testid="stIconMaterial"] { font-size:1.7rem !important; color:#fff !important; margin:0 !important; }
+
+/* home */
+.m-top { display:flex; justify-content:space-between; align-items:center; margin:0.2rem 0 0.8rem; }
+.m-date { font-size:0.8rem; color:var(--muted); }
+.m-hello { font-size:1.3rem; font-weight:700; letter-spacing:-0.02em; }
+.m-av { width:38px; height:38px; border-radius:50%; background:var(--brand); color:#fff; font-weight:700; display:flex;
+  align-items:center; justify-content:center; }
+.m-hero { display:block; border-radius:18px; padding:1rem 1.1rem 0.9rem; margin:0;
+  background:radial-gradient(300px 120px at 100% -20%, rgba(255,255,255,.18), transparent 60%), linear-gradient(150deg,#0E7A5A,#0B6B4F 50%,#05402F); }
+.m-hero .h-big { font-size:2rem; margin:0.1rem 0 0.5rem; }
+.m-hrow { display:flex; justify-content:space-between; margin-top:0.6rem; font-size:0.76rem; color:rgba(255,255,255,.85); }
+.m-hrow b { display:block; font-size:1.02rem; color:#fff; margin-top:1px; }
+.st-key-m_quick { display:flex !important; flex-wrap:nowrap !important; gap:0.5rem !important; margin:0.4rem 0 0.2rem; }
+.st-key-m_quick > div { flex:1 1 0 !important; min-width:0 !important; width:auto !important; }
+[class*="st-key-qa_"] button { width:100% !important; height:74px; flex-direction:column; gap:4px; border-radius:16px !important;
+  background:var(--surface) !important; border:1px solid var(--line) !important; font-size:0.74rem; }
+[class*="st-key-qa_"] button [data-testid="stIconMaterial"] { font-size:1.45rem; color:var(--brand); margin:0 !important; }
+[class*="st-key-card_m_"] { padding:0.3rem 0.9rem !important; border-radius:16px !important; }
+
+/* details open as a sheet from the bottom of the screen */
+@media (max-width: 700px) {
+  div[role="dialog"] { margin:auto 0 0 0 !important; width:100% !important; max-width:100% !important; max-height:90vh;
+    border-radius:22px 22px 0 0 !important; overflow-y:auto; }
+}
+"""
