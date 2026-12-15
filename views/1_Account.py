@@ -111,7 +111,7 @@ if not user:
             st.button(t("Back to user login"), on_click=_set_mode, args=("login",), type="tertiary", key="to_login2")
         st.write("")
         pwa.install_box()                     # 'Install IPECS app' button
-        if mode != "admin":
+        if mode != "admin" and not IS_MOBILE:       # no admin on the phone version
             st.button(t("Administrator login"), on_click=_set_mode, args=("admin",), type="tertiary", key="to_admin",
                       icon=":material/admin_panel_settings:")
     st.stop()

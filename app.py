@@ -60,8 +60,10 @@ with st.container(key="themesync"):                 # tells the CSS which theme 
     ui.theme_sync()
 
 # ----------------------------------------------------------------------------- dashboard page
-# pages that only exist in the laptop (full) version: none any more, the phone reaches every module from Home
-_LAPTOP_ONLY = set()
+# pages that only exist in the laptop (full) version. The phone version is the light companion for daily
+# capture and checks (scan, add, transactions, split bills, bills, budgets, alerts); analysis and setup
+# (reports, forecasts, categories, sync status, admin) are done on the laptop.
+_LAPTOP_ONLY = {"views/4_Categories.py", "views/6_Reports.py", "views/8_Forecast.py", "views/10_Sync_Status.py"}
 
 
 def page_link(path, **kw):
@@ -97,16 +99,14 @@ def mobile_home(user, hello, total, budget_total, pct, safe_today, all_tx, owed,
                 ("add", t("Add"), "add", "views/2_Receipts.py", {"_view_rc_view": "manual", f"rc_view_{lang}": "manual"}),
                 ("split", t("Split bill"), "call_split", "views/3_Transactions.py", {"_view_tx_view": "split", f"tx_view_{lang}": "split"}),
                 ("bills", t("Bills"), "event_repeat", "views/3_Transactions.py", {"_view_tx_view": "bills", f"tx_view_{lang}": "bills"}),
-                ("price", t("Prices"), "sell", "views/3_Transactions.py", {"_view_tx_view": "price", f"tx_view_{lang}": "price"}),
-                ("reports", t("Reports"), "bar_chart", "views/6_Reports.py", {}),
-                ("forecast", t("Forecast"), "trending_up", "views/8_Forecast.py", {}),
-                ("alerts", t("Alerts"), "notifications", "views/7_Anomaly_Alerts.py", {}),
-                ("cats", t("Categories"), "category", "views/4_Categories.py", {})]:
+                ("alerts", t("Alerts"), "notifications", "views/7_Anomaly_Alerts.py", {})]:
             with st.container(key=f"qa_{key}"):
                 if st.button(label, key=f"qa_btn_{key}", icon=f":material/{icon}:"):
                     for k, v in state.items():
                         st.session_state[k] = v
                     st.switch_page(page)
+    st.markdown(f"<div class='m-note'>{ui._esc(t('Reports, forecasts and categories are in the laptop version of IPECS.'))}</div>",
+                unsafe_allow_html=True)
 
     attention = []
     for b in recurring.due_bills(uid):
@@ -387,16 +387,16 @@ else:
     if user["role"] == "admin":
         pages.append(st.Page("views/9_Admin_Panel.py", title=t("Admin Panel")))
     else:
-        pages += [st.Page("views/2_Receipts.py", title=t("Receipts")),
-                  st.Page("views/3_Transactions.py", title=t("Transactions")),
-                  st.Page("views/5_Budget.py", title=t("Budgets")),
-                  st.Page("views/8_Forecast.py", title=t("Forecast")),
-                  st.Page("views/6_Reports.py", title=t("Reports")),
-                  st.Page("views/7_Anomaly_Alerts.py", title=t("Anomaly Alerts")),
-                  st.Page("views/4_Categories.py", title=t("Categories"))]
+        user_pages = [("views/2_Receipts.py", t("Receipts")), ("views/3_Transactions.py", t("Transactions")),
+                      ("views/5_Budget.py", t("Budgets")), ("views/8_Forecast.py", t("Forecast")),
+                      ("views/6_Reports.py", t("Reports")), ("views/7_Anomaly_Alerts.py", t("Anomaly Alerts")),
+                      ("views/4_Categories.py", t("Categories"))]
+        # phone = light companion: the laptop-only pages are not registered at all, so they cannot be opened
+        pages += [st.Page(p_, title=n_) for p_, n_ in user_pages if not (IS_MOBILE and p_ in _LAPTOP_ONLY)]
         # synchronisation is part of the system (not a module): its status page sits apart from the module menu
-        sync_page = st.Page("views/10_Sync_Status.py", title=t("Sync Status"))
-        pages.append(sync_page)
+        if not IS_MOBILE:
+            sync_page = st.Page("views/10_Sync_Status.py", title=t("Sync Status"))
+            pages.append(sync_page)
 nav = st.navigation(pages, position="hidden")      # our own sidebar menu is drawn below
 if user and st.session_state.pop("_goto_dashboard", False):
     st.switch_page(pages[0])

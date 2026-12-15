@@ -1031,3 +1031,5 @@ MS.update({
     "This account has been deactivated. You can ask the administrator to reactivate it below.":
         "Akaun ini telah dinyahaktif. Anda boleh minta pentadbir mengaktifkannya semula di bawah.",
 })
+MS.update({"Reports, forecasts and categories are in the laptop version of IPECS.":
+           "Laporan, ramalan dan kategori ada dalam versi laptop IPECS."})

@@ -621,17 +621,23 @@ MOBILE_CSS = """
 .m-hrow { display:flex; justify-content:space-between; margin-top:0.6rem; font-size:0.76rem; color:rgba(255,255,255,.85); }
 .m-hrow b { display:block; font-size:1.02rem; color:#fff; margin-top:1px; }
 .m-hnote { margin-top:0.45rem; font-size:0.7rem; color:rgba(255,255,255,.7); }
-/* 8 shortcuts, 4 per row, icon on top and the name under it (like a banking app) */
-.st-key-m_quick { display:grid !important; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:0.5rem !important;
-  margin:0.5rem 0 0.2rem; padding:0.7rem 0.5rem; background:var(--surface); border:1px solid var(--line); border-radius:18px; }
+/* 4 shortcuts in one row, icon on top and the name under it (like a banking app) */
+.st-key-m_quick { display:grid !important; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:0.25rem !important;
+  margin:0.5rem 0 0.2rem; padding:0.75rem 0.35rem 0.6rem; background:var(--surface); border:1px solid var(--line); border-radius:18px; }
 .st-key-m_quick > div { width:auto !important; min-width:0 !important; }
-[class*="st-key-qa_"] button { width:100% !important; height:auto !important; min-height:0 !important; padding:0.25rem 0 !important;
+[class*="st-key-qa_"] button { width:100% !important; height:auto !important; min-height:0 !important; padding:0.15rem 0 !important;
   background:transparent !important; border:0 !important; box-shadow:none !important; }
-[class*="st-key-qa_"] button, [class*="st-key-qa_"] button > div { display:flex !important; flex-direction:column !important;
-  align-items:center !important; justify-content:center !important; gap:5px !important; }
-[class*="st-key-qa_"] button [data-testid="stIconMaterial"] { font-size:1.35rem; color:var(--brand); margin:0 !important;
-  width:44px; height:44px; line-height:44px; text-align:center; border-radius:14px; background:var(--brand-soft); display:inline-block; }
-[class*="st-key-qa_"] button p { font-size:0.7rem !important; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; margin:0 !important; }
+/* every element inside the button that holds the icon stacks its children (icon, then name) and centres them */
+[class*="st-key-qa_"] button, [class*="st-key-qa_"] button *:has([data-testid="stIconMaterial"]) {
+  display:flex !important; flex-direction:column !important; align-items:center !important; justify-content:center !important;
+  gap:6px !important; width:100%; }
+[class*="st-key-qa_"] button [data-testid="stIconMaterial"] { flex:none !important; font-size:1.4rem !important; color:var(--brand);
+  margin:0 !important; width:46px !important; height:46px !important; line-height:46px !important; text-align:center;
+  border-radius:15px; background:var(--brand-soft); display:block !important; }
+[class*="st-key-qa_"] button [data-testid="stMarkdownContainer"] { width:100%; }
+[class*="st-key-qa_"] button p { font-size:0.72rem !important; font-weight:600; white-space:nowrap; overflow:hidden;
+  text-overflow:ellipsis; max-width:100%; margin:0 !important; text-align:center; }
+.m-note { font-size:0.72rem; color:var(--muted); text-align:center; margin:0.35rem 0 0.2rem; }
 [class*="st-key-card_m_"] { padding:0.3rem 0.9rem !important; border-radius:16px !important; }
 
 /* details open as a sheet from the bottom of the screen */
