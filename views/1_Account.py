@@ -47,13 +47,30 @@ if not user:
                 p = st.text_input(t("Password"), type="password", placeholder="••••••••")
                 ok = st.form_submit_button(t("Log in"), type="primary", width="stretch")
             if ok:
-                res, msg = auth.login(u, p)
+                res, msg, deact = auth.login_ex(u, p)
+                st.session_state["deact"] = deact          # right password, deactivated account
                 if res and res["role"] == "admin":
                     st.error(t("This is an administrator account. Use Administrator login below."))
                 elif res:
                     _logged_in(res)
-                else:
+                elif not deact:
                     st.error(t(msg))
+            deact = st.session_state.get("deact")
+            if deact:                                       # the way to reach the admin: a reactivation request
+                from src import admin_accounts
+                with st.container(key="card_deact"):
+                    st.markdown(ui.row_html("", t("Account deactivated"),
+                                            t("{u} cannot log in until the administrator reactivates it.", u=deact["username"]),
+                                            "", "", ui.pill(t("Deactivated"), "grey"), flat=True), unsafe_allow_html=True)
+                    if admin_accounts.has_open_request(deact["id"]):
+                        st.info(t("Your request has been sent. Try logging in again after the administrator approves it."))
+                    else:
+                        note = st.text_area(t("Message to the administrator (optional)"), max_chars=300,
+                                            placeholder=t("e.g. I deactivated it by mistake."), key="deact_note")
+                        if st.button(t("Request reactivation"), type="primary", width="stretch", key="deact_req"):
+                            admin_accounts.request_reactivation(deact["id"], deact["username"], note)
+                            st.success(t("Request sent. The administrator will see it in the Admin Panel."))
+                            st.rerun()
             with st.container(horizontal=True, vertical_alignment="center", key="auth_q1"):
                 st.markdown(f"<span class='auth-q'>{t('New to IPECS?')}</span>", unsafe_allow_html=True)
                 st.button(t("Create an account"), on_click=_set_mode, args=("register",), type="tertiary", key="to_register")
@@ -165,12 +182,11 @@ with right:
         if user["role"] != "admin":
             with st.container(key="card_data"):
                 st.markdown(ui.sec(t("Your data")), unsafe_allow_html=True)
-                st.markdown(ui.row_html("", t("Export"), t("Download your transactions as CSV from the Transactions page."), "", flat=True)
-                            + ui.row_html("", t("Storage"), t("Kept on this device, copied to your Supabase cloud when online."), "", flat=True),
+                st.markdown(ui.row_html("", t("Export"), t("Download your transactions as CSV from the Transactions page."), "", flat=True),
                             unsafe_allow_html=True)
             with st.container(key="card_danger"):
                 st.markdown(ui.sec(t("Deactivate account")), unsafe_allow_html=True)
-                st.caption(t("Deactivating your account will prevent you from logging in. Contact the administrator to reactivate it."))
+                st.caption(t("Deactivating your account stops you from logging in on every device. To come back, log in and press Request reactivation; the administrator approves it."))
                 confirm = st.checkbox(t("I understand and want to deactivate my account"))
                 if st.button(t("Deactivate my account"), disabled=not confirm):
                     auth.deactivate_account(user["id"])

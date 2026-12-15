@@ -114,7 +114,9 @@ def budget_pace(user_id, month: str = None, today: date = None) -> pd.DataFrame:
             over_on = None
         rows.append(dict(safe_per_day=max(0.0, b["remaining"]) / days_left, projected=projected,
                          over_on=over_on, days_left=days_left))
-    return pd.concat([bva.reset_index(drop=True), pd.DataFrame(rows)], axis=1)
+    extra = pd.DataFrame(rows)
+    extra["over_on"] = pd.Series([r["over_on"] for r in rows], dtype=object)   # keep None as None (not NaN)
+    return pd.concat([bva.reset_index(drop=True), extra], axis=1)
 
 
 def overspend_check(user_id, parts, txn_date) -> list:

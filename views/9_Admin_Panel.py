@@ -1,4 +1,10 @@
-"""Admin Panel (FR14): user management, system overview, category management, transaction oversight.
+"""Admin Panel (FR14). The administrator manages the SYSTEM, not the users' money:
+  * Accounts   - who can use IPECS: deactivate, reactivate, delete, reset password, reactivation requests
+  * System     - is scanning and sync working (real, timed tests), how much IPECS is used (counts only),
+                 the anomaly threshold for everyone
+  * Categories - the standard categories every user sees
+  * Classifier - retrain the category models with what users saved, checked before and after, with Undo
+The admin never sees a user's transactions, amounts, shops or alerts (privacy, Section 5.8).
 Access is enforced by a session role check (NFR09)."""
 from datetime import date, timedelta
 
@@ -6,21 +12,16 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from src import analytics, auth, db_manager as db
-from utils import gemini_helper, ui
+from src import admin_accounts, admin_stats, auth, db_manager as db
+from utils import ui
 from utils.i18n import t
 
 user = ui.require_login(admin_only=True)
 
 
-def _push_user_change(user_id):
-    """Send one user's change (account status, password, alert ...) to Supabase, in the background."""
-    _push_users([user_id])
-
-
 def _push_users(user_ids):
-    """Send the users' changed records to Supabase IN THE BACKGROUND, so the admin does not wait for the network
-    (one push per user can take a few seconds). Whatever fails stays pending and goes at the next sync."""
+    """Send the users' changed records (e.g. a renamed personal category) to Supabase IN THE BACKGROUND.
+    Whatever fails stays pending and goes at the next sync."""
     ids = [u_ for u_ in set(user_ids) if u_]
     if not ids:
         return
@@ -51,25 +52,21 @@ def _push_system_categories():
         pass                                       # sent with the next sync of any user
 
 
-def _why(text):
-    """One line under each section: what the admin learns from it and what to do."""
-    st.caption(text)
-
-
-actions = ui.page_header(t("Admin Panel"), t("Manage users, categories and the classifier, and check that the system is healthy."))
+actions = ui.page_header(t("Admin Panel"), t("Manage accounts, standard categories and the category models, and check that the system works."))
 if st.session_state.get("adm_flash"):
     st.success(st.session_state.pop("adm_flash"))
 
 from src import cloud_mode as _cloud_mode
-_views = {"users": t("Users"), "sys": t("System"), "cat": t("Categories"),
-          "tx": t("Transactions"), "model": t("Classifier")}
+_n_req = len(admin_accounts.list_requests("pending"))
+_views = {"users": t("Accounts") + (f" ({_n_req})" if _n_req else ""), "sys": t("System"),
+          "cat": t("Categories"), "model": t("Classifier")}
 if _cloud_mode.enabled():                          # diagnosis section: cloud version only
     _views["cloud"] = "Cloud / Sync check"
 _view = ui.view_switcher("admin_view", _views, "users")
 
 
 def _box(key, title, why=None):
-    """A white card with a section label and one line on what the admin learns from it."""
+    """A white card with a section label and one line on what the admin does with it."""
     c = st.container(key=f"box_adm_{key}")
     c.markdown(ui.sec(title), unsafe_allow_html=True)
     if why:
@@ -77,103 +74,147 @@ def _box(key, title, why=None):
     return c
 
 
-def _ok_pill(ok, yes=None, no=None):
-    return ui.pill(yes or t("OK"), "green") if ok else ui.pill(no or t("Missing"), "red")
+def _source_note(src):
+    st.caption(t("Read from Supabase: accounts from every device (laptop and phone).") if src == "supabase" else
+               t("Supabase cannot be reached: showing the accounts on this laptop only. Changes are sent at the next sync."))
 
 
-# ------------------------------------------------------------------ user management
+def _sent_msg(sent, done):
+    return done + " " + (t("Saved in Supabase: every device sees it now.") if sent else
+                         t("Saved on this laptop only (offline); it goes to Supabase at the next sync."))
+
+
+# ------------------------------------------------------------------ accounts
+def _delete_account(u):
+    st.warning(t("This deletes {u} and ALL their records (transactions, receipts and images, budgets, bills, splits, "
+                 "forecasts, personal categories) on every device. It cannot be undone.", u=u["username"]))
+    st.caption(t("Use Deactivate instead if the person may come back: their records are kept."))
+    typed = st.text_input(t("Type the username to confirm"), key=f"del_typed_{u['id']}")
+    if st.button(t("Delete for good"), type="primary", width="stretch", disabled=typed.strip() != u["username"],
+                 key=f"del_go_{u['id']}"):
+        with st.spinner(t("Deleting...")):
+            res = admin_accounts.delete_account(u["id"])
+        if res["error"] and res["error"] != "offline":
+            st.error(t("Could not delete: {e}", e=res["error"]))
+            return
+        st.session_state["adm_flash"] = (t("{u} was deleted.", u=u["username"]) + " " +
+                                         (t("Removed from Supabase and this laptop.") if res["remote"] else
+                                          t("Supabase could not be reached: deleted on this laptop only. Delete it again when online.")))
+        st.rerun()
+
+
 def _manage_user(u):
     st.markdown(ui.row_html(f"<span class='tx-badge' style='background:var(--brand);border-radius:50%'>{ui._esc(u['username'][:1].upper())}</span>",
                             u["username"], u["email"], "", "", ui.pill(t("Active"), "green") if u["is_active"] else ui.pill(t("Deactivated"), "grey"),
                             flat=True), unsafe_allow_html=True)
-    st.markdown(f"<div class='tx-info'><span>{t('Registered')}</span><span>{ui._esc(ui.local_time(u['created_at'], False))}</span>"
-                f"<span>{t('Transactions')}</span><span>{u['tx_count']}</span><span>ID</span><span>{u['id'][:8]}</span></div>",
-                unsafe_allow_html=True)
+    st.markdown(f"<div class='tx-info'><span>{t('Created')}</span><span>{ui._esc(ui.local_time(u['created_at']))}</span>"
+                f"<span>{t('Last change')}</span><span>{ui._esc(ui.local_time(u.get('updated_at')))}</span>"
+                f"<span>ID</span><span>{u['id'][:8]}</span></div>", unsafe_allow_html=True)
     b1, b2 = st.columns(2)
     if u["is_active"]:
-        if b1.button(t("Deactivate account"), width="stretch", key=f"mu_off_{u['id']}"):
-            auth.set_active(u["id"], False)
-            _push_user_change(u["id"])
-            st.session_state["adm_flash"] = t("{u} was deactivated.", u=u["username"])
+        if b1.button(t("Deactivate"), width="stretch", key=f"mu_off_{u['id']}", icon=":material/block:",
+                     help=t("The person cannot log in on any device. Records are kept.")):
+            sent = admin_accounts.set_active(u["id"], False)
+            st.session_state["adm_flash"] = _sent_msg(sent, t("{u} was deactivated.", u=u["username"]))
             st.rerun()
-    elif b1.button(t("Reactivate account"), width="stretch", type="primary", key=f"mu_on_{u['id']}"):
-        auth.set_active(u["id"], True)
-        _push_user_change(u["id"])
-        st.session_state["adm_flash"] = t("{u} was reactivated.", u=u["username"])
+    elif b1.button(t("Reactivate"), width="stretch", type="primary", key=f"mu_on_{u['id']}", icon=":material/check_circle:"):
+        sent = admin_accounts.set_active(u["id"], True)
+        st.session_state["adm_flash"] = _sent_msg(sent, t("{u} was reactivated.", u=u["username"]))
         st.rerun()
-    if b2.button(t("Reset password"), width="stretch", key=f"mu_pw_{u['id']}", help=t("Gives the user a new temporary password.")):
-        temp = auth.reset_password(u["id"])
-        _push_user_change(u["id"])
-        st.success(t("New temporary password for {u} (shown only once, give it to the user):", u=u["username"]))
-        st.code(temp)
+    if b2.button(t("Reset password"), width="stretch", key=f"mu_pw_{u['id']}", icon=":material/key:",
+                 help=t("Gives the user a new temporary password.")):
+        if db.get_user(u["id"]) is None:            # registered on the phone, not on this laptop yet
+            from src import sync_manager
+            try:
+                row = sync_manager.get_client().table("users").select("*").eq("id", u["id"]).limit(1).execute().data
+                if row:
+                    db.apply_remote_row("users", row[0])
+            except Exception:
+                pass
+        if db.get_user(u["id"]) is None:
+            st.error(t("Supabase cannot be reached, so the password cannot be changed now."))
+        else:
+            temp = auth.reset_password(u["id"])
+            from src import sync_manager
+            try:
+                sync_manager.push_pending(u["id"], {"pushed": 0, "pulled": 0, "conflicts": []})
+            except Exception:
+                pass
+            st.success(t("New temporary password for {u} (shown only once, give it to the user):", u=u["username"]))
+            st.code(temp)
+    with st.expander(t("Delete account"), icon=":material/delete:"):
+        _delete_account(u)
 
 
 if _view == "users":
-    users = [u for u in db.list_users() if u["role"] == "user"]
-    with actions:
-        with st.container(horizontal=True, horizontal_alignment="right"):
-            if st.button(t("Get accounts from Supabase"), icon=":material/cloud_download:", key="adm_pull",
-                         help=t("Users who registered on the mobile (hosted) version are stored in Supabase. Copy them and their records to this laptop.")):
-                from src import sync_manager
-                with st.spinner(t("Copying accounts from Supabase...")):
-                    res = sync_manager.pull_all_accounts()
-                if res["error"]:
-                    st.error(t("Could not reach Supabase: {e}", e=res["error"]))
-                else:
-                    st.success(t("{a} account(s) checked, {p} record(s) copied.", a=res["accounts"], p=res["pulled"]))
-                for line in res["skipped"]:
-                    st.warning(line)
-    st.markdown(ui.kpis([(t("Registered users"), len(users), "", "brand"),
+    users, src = admin_accounts.list_accounts()
+    requests_ = admin_accounts.list_requests("pending")
+    st.markdown(ui.kpis([(t("Accounts"), len(users), "", "brand"),
                          (t("Active"), sum(1 for u in users if u["is_active"]), "", ""),
-                         (t("Deactivated"), sum(1 for u in users if not u["is_active"]), "", "")]), unsafe_allow_html=True)
-    with _box("users", t("Accounts"), t("Who can use IPECS. Deactivate accounts that are misused or no longer used; reset a password when a user is locked out.")):
+                         (t("Deactivated"), sum(1 for u in users if not u["is_active"]), "", ""),
+                         (t("Requests waiting"), len(requests_), "", "")]), unsafe_allow_html=True)
+    if requests_:
+        with _box("requests", t("Reactivation requests"), t("A deactivated user asked to use IPECS again (from the login page). Approve to reactivate the account.")):
+            for r in requests_:
+                r1, r2, r3 = st.columns([5, 1.3, 1.3], vertical_alignment="center")
+                r1.markdown(ui.row_html(f"<span class='tx-badge' style='background:var(--brand);border-radius:50%'>{ui._esc(r['username'][:1].upper())}</span>",
+                                        r["username"], (f"“{r['message']}” · " if r.get("message") else "") + ui.local_time(r["created_at"]),
+                                        "", "", ui.pill(t("Waiting"), "amber"), flat=True), unsafe_allow_html=True)
+                if r2.button(t("Approve"), type="primary", key=f"rq_ok_{r['id']}", width="stretch"):
+                    sent = admin_accounts.answer_request(r, True)
+                    st.session_state["adm_flash"] = _sent_msg(sent, t("{u} was reactivated.", u=r["username"]))
+                    st.rerun()
+                if r3.button(t("Reject"), key=f"rq_no_{r['id']}", width="stretch"):
+                    admin_accounts.answer_request(r, False)
+                    st.session_state["adm_flash"] = t("Request from {u} rejected. The account stays deactivated.", u=r["username"])
+                    st.rerun()
+    with _box("users", t("Accounts"), t("Who can use IPECS. Deactivate an account that is misused, reset a password when someone is locked out, delete an account when the person asks for their data to be removed.")):
+        _source_note(src)
         q = st.text_input(t("Search users"), placeholder=t("Search by username or email"), label_visibility="collapsed")
-        shown = [u for u in users if q.lower() in u["username"].lower() or q.lower() in u["email"].lower()]
+        shown = [u for u in users if q.lower() in u["username"].lower() or q.lower() in (u["email"] or "").lower()]
         if not shown:
             st.markdown(ui.empty(t("No users found.")), unsafe_allow_html=True)
-        for u in shown:
+        for u in reversed(shown):                   # newest first
             html = ui.row_html(f"<span class='tx-badge' style='background:var(--brand);border-radius:50%'>{ui._esc(u['username'][:1].upper())}</span>",
-                               u["username"], f"{u['email']} · {t('since')} {ui.local_time(u['created_at'], False)}",
-                               t("{n} transaction(s)", n=u["tx_count"]), "",
+                               u["username"], f"{u['email']} · {t('created')} {ui.local_time(u['created_at'])}", "", "",
                                ui.pill(t("Active"), "green") if u["is_active"] else ui.pill(t("Deactivated"), "grey"), flat=True)
             if ui.clickable_row(f"user_{u['id']}", html):
                 st.dialog(t("Manage account"))(_manage_user)(u)
 
-# ------------------------------------------------------------------ system overview
+# ------------------------------------------------------------------ system
 if _view == "sys":
     from src import sync_manager
-    from utils.config import DB_PATH
-    st.markdown(ui.kpis([(t("Total users"), len([u for u in db.list_users() if u["role"] == "user"]), "", "brand"),
-                         (t("Total transactions"), db.count_transactions_all(), "", ""),
-                         (t("Receipts uploaded"), db.count_receipts_all(), "", ""),
-                         (t("Active anomaly alerts"), db.count_active_alerts_all(), "", "")]), unsafe_allow_html=True)
-    try:
-        db.count_transactions_all()
-        db_ok = True
-    except Exception:
-        db_ok = False
+    from utils import gemini_helper, settings
     c1, c2 = st.columns([2, 3], gap="medium")
     with c1:
-        with _box("status", t("System status"), t("If something here is not OK, users cannot scan or sync. Test it, then fix the key in .env.")):
-            st.markdown(ui.row_html("", t("Database"), "SQLite", "", "", _ok_pill(db_ok, t("OK"), t("Error")), flat=True)
-                        + ui.row_html("", t("Gemini API key"), t("Receipt scanning"), "", "", _ok_pill(gemini_helper.is_configured(), t("Configured")), flat=True)
-                        + ui.row_html("", "Supabase", t("Sync and mobile accounts"), "", "", _ok_pill(sync_manager.is_configured(), t("Configured")), flat=True),
+        with _box("status", t("Is everything working?"), t("Each test sends a real request now and shows how long it took. If one fails, users cannot scan receipts (Gemini) or sync and use the phone version (Supabase).")):
+            st.markdown(ui.row_html("", t("Database on this laptop"), "SQLite", "", "", ui.pill(t("OK"), "green"), flat=True)
+                        + ui.row_html("", "Gemini", t("Receipt scanning"), "", "",
+                                      ui.pill(t("Key set"), "green") if gemini_helper.is_configured() else ui.pill(t("No key"), "red"), flat=True)
+                        + ui.row_html("", "Supabase", t("Accounts, sync and the phone version"), "", "",
+                                      ui.pill(t("Key set"), "green") if sync_manager.is_configured() else ui.pill(t("No key"), "red"), flat=True),
                         unsafe_allow_html=True)
             b1, b2 = st.columns(2)
-            if b1.button(t("Test Gemini"), width="stretch"):
-                import time as _time
-                t0 = _time.time()
-                try:
-                    gemini_helper._call([{"text": "Reply with the word OK."}], timeout=15)
-                    st.success(t("Gemini answered in {s:.1f} s. Receipt scanning works.", s=_time.time() - t0))
-                except Exception as e_:
-                    st.error(t("Gemini did not answer: {e}. Users will be asked to use manual entry until this is fixed.", e=e_))
-            if b2.button(t("Test Supabase"), width="stretch"):
-                ok_, msg_ = sync_manager.check_connection()
-                (st.success if ok_ else st.error)(t("Supabase: {m}", m=msg_ or ("OK" if ok_ else "not reachable")))
+            if b1.button(t("Test Gemini"), width="stretch", icon=":material/bolt:"):
+                with st.spinner(t("Asking Gemini...")):
+                    g = admin_stats.gemini_test()
+                if g["ok"]:
+                    st.success(t("Gemini answered in {s} s. Receipt scanning works.", s=g["seconds"]))
+                else:
+                    st.error(t("Gemini did not answer: {e}. Users are asked to use manual entry until this is fixed.", e=g["error"]))
+                st.caption(t("Model {m} · reply: “{r}” · {s} s", m=g["model"], r=g["reply"] or "—", s=g["seconds"]))
+            if b2.button(t("Test Supabase"), width="stretch", icon=":material/cloud_done:"):
+                with st.spinner(t("Reading and writing a test row...")):
+                    s_ = admin_stats.supabase_test()
+                admin_accounts.forget_connection()          # the other numbers check the connection again
+                if s_["ok"]:
+                    st.success(t("Supabase works: read in {r} ms, write and read back in {w} ms.", r=s_["read_ms"], w=s_["write_ms"]))
+                    st.caption(t("{n} user account(s) in Supabase.", n=s_["accounts"]))
+                else:
+                    st.error(t("Supabase test failed: {e}", e=s_["error"]))
     with c2:
-        with _box("gemini", t("Receipts scanned per day"), t("Every scan is one Gemini request. If the busiest day gets close to your plan's daily limit, set GEMINI_FALLBACK_MODEL or move to a paid plan.")):
-            per_day = db.receipts_per_day(30)
+        with _box("gemini", t("Receipts scanned per day"), t("Every scan is one Gemini request. If the busiest day gets close to the plan's daily limit, set GEMINI_FALLBACK_MODEL or move to a paid plan.")):
+            per_day = admin_stats.scans_per_day(30)
             st.markdown(ui.kpis([(t("Today"), per_day.get(date.today().isoformat(), 0), "", ""),
                                  (t("Busiest day"), max(per_day.values()) if per_day else 0, "", ""),
                                  (t("Last 30 days"), sum(per_day.values()), "", "")]), unsafe_allow_html=True)
@@ -183,63 +224,48 @@ if _view == "sys":
                 fig.update_layout(height=200, margin=dict(t=5, b=5))
                 st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
 
-    all_tx = pd.DataFrame(db.get_transactions())
-    with _box("activity", t("Transactions per day (last 90 days)"), t("Shows whether people are using IPECS. A sudden drop to zero usually means sync or login is broken; a spike on one day is often duplicates (see Data quality).")):
-        if all_tx.empty:
-            st.markdown(ui.empty(t("No transactions yet.")), unsafe_allow_html=True)
-        else:
-            recent = all_tx[pd.to_datetime(all_tx["date"]) >= pd.Timestamp(date.today() - timedelta(days=90))]
-            daily = recent.groupby("date").size().reset_index(name="count")
-            fig = px.bar(daily, x="date", y="count", labels={"date": "", "count": ""}, color_discrete_sequence=[ui.CHART_COLORS[0]])
-            fig.update_layout(height=230, margin=dict(t=5, b=5))
-            st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
-            last = all_tx.groupby("user_id")["date"].max()
-            cutoff = (date.today() - timedelta(days=30)).isoformat()
-            quiet = [u for u in db.list_users() if u["role"] == "user" and u["is_active"] and str(last.get(u["id"], "")) < cutoff]
-            if quiet:
-                st.caption(t("{n} active account(s) with no transaction in 30 days: {names}", n=len(quiet),
-                             names=", ".join(u["username"] for u in quiet)))
+    with _box("usage", t("How much IPECS is used (last 6 months)"), t("Counts of records added, all users together. A sudden drop to zero usually means login, scanning or sync is broken.")):
+        from src import analytics
+        tx_m, rc_m = admin_stats.usage_by_month(6)
+        cur = analytics.month_str(date.today())
+        months = [analytics.add_months(cur, -i) for i in range(5, -1, -1)]
+        short = [ui.month_label(m)[:3] + " " + m[2:4] for m in months]
+        act = pd.DataFrame({"month": short * 2, "count": [tx_m.get(m, 0) for m in months] + [rc_m.get(m, 0) for m in months],
+                            "type": [t("Transactions added")] * 6 + [t("Receipts scanned")] * 6})
+        fig = px.bar(act, x="month", y="count", color="type", barmode="group", labels={"month": "", "count": "", "type": ""},
+                     color_discrete_sequence=[ui.CHART_COLORS[0], ui.CHART_COLORS[1]])
+        fig.update_layout(height=250, legend=dict(orientation="h", y=1.15), margin=dict(t=10, b=5), bargap=0.35)
+        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
 
-    with _box("quality", t("Data quality"), t("Mistakes like a receipt saved twice spoil the user's budget, forecast and anomaly check. Flag them so the user sees an alert and can fix or delete the record.")):
-        big = st.number_input(t("Treat amounts from RM ... as suspicious"), min_value=100.0, value=2000.0, step=100.0)
-        issues = db.data_quality_issues(big)
-        labels = {"duplicate": t("Possible duplicates"), "large": t("Very large amounts"), "future": t("Dates in the future")}
-        st.markdown(ui.kpis([(labels[k_], len(issues[k_]), "", "") for k_ in labels]), unsafe_allow_html=True)
-        found = [(key, r_) for key in labels for r_ in issues[key]]
-        if found:
-            alert_map = db.alert_status_map()
-            st.dataframe(pd.DataFrame({
-                t("Problem"): [labels[k_] + (f" (×{r_['n']})" if k_ == "duplicate" else "") for k_, r_ in found],
-                t("User"): [r_["username"] for _, r_ in found], t("Date"): [r_["date"] for _, r_ in found],
-                t("Merchant"): [r_["merchant"] for _, r_ in found], "RM": [round(r_["amount"], 2) for _, r_ in found],
-                t("Alert"): [t(alert_map[r_["id"]]) if r_["id"] in alert_map else "" for _, r_ in found]}),
-                width="stretch", hide_index=True)
-            todo = list({r_["id"]: (k_, r_) for k_, r_ in found if r_["id"] not in alert_map}.values())
-            if todo and st.button(t("Flag all {n} for the users to check", n=len(todo)), type="primary"):
-                users_hit = set()
-                for _, r_ in todo:
-                    db.add_alert(r_["user_id"], r_["id"], 0.0)
-                    users_hit.add(r_["user_id"])
-                _push_users(users_hit)
-                st.success(t("{n} alert(s) created. The users see them under Anomaly Alerts.", n=len(todo)))
-        else:
-            st.markdown(ui.empty(t("No problems found.")), unsafe_allow_html=True)
+    with _box("alerts", t("Anomaly threshold for everyone"), t("Users get an alert when a spending amount is unusual for its category (|Z| above the threshold). 'Dismiss' means the user said it was not a problem. If most alerts are dismissed, IPECS warns too often: raise the threshold.")):
+        out = admin_stats.alert_outcomes()
+        answered = out["reviewed"] + out["dismissed"]
+        rate = out["dismissed"] / answered if answered else None
+        st.markdown(ui.kpis([(t("Waiting for the user"), out["active"], "", ""), (t("Marked 'looks right'"), out["reviewed"], "", ""),
+                             (t("Dismissed"), out["dismissed"], "", ""),
+                             (t("Dismiss rate"), f"{rate * 100:.0f}%" if rate is not None else "—", "", "brand")]), unsafe_allow_html=True)
+        if rate is not None and answered >= 10:
+            (st.warning if rate > 0.5 else st.success)(
+                t("More than half of the alerts were dismissed. Consider raising the threshold.") if rate > 0.5
+                else t("Most alerts were useful to the users. The threshold can stay."))
+        elif rate is not None:
+            st.caption(t("Only {n} alert(s) answered so far - wait for at least 10 before changing the threshold.", n=answered))
+        if "z_slider" not in st.session_state:
+            st.session_state["z_slider"] = float(settings.z_threshold())
+        with st.form("z_form", border=False):
+            z_new = st.slider(t("Anomaly threshold (|Z| above this creates an alert)"), settings.Z_MIN, settings.Z_MAX,
+                              step=0.1, key="z_slider")
+            if st.form_submit_button(t("Save threshold"), type="primary"):
+                shared = settings.set_z_threshold(z_new)
+                st.success(t("Threshold saved: {z}.", z=settings.z_threshold()) + " " +
+                           (t("Every device uses it from the user's next saved transaction.") if shared else
+                            t("Saved on this laptop only: Supabase could not be reached or supabase_patch_admin.sql was not run.")))
 
-    m1, m2 = st.columns(2, gap="medium")
-    with m1:
-        with _box("recheck", t("Re-check unusual spending for all users"), t("Runs the Z-score check again for every user, e.g. after many records were copied from Supabase.")):
-            if st.button(t("Run anomaly check")):
-                users_all = [u for u in db.list_users() if u["role"] == "user"]
-                new_alerts = 0
-                with st.spinner(t("Checking...")):
-                    for u in users_all:
-                        new_alerts += analytics.detect_anomalies(u["id"])["new_alerts"]
-                st.success(t("Checked {n} user(s): {a} new alert(s).", n=len(users_all), a=new_alerts))
-    with m2:
-        with _box("backup", t("Back up the database"), t("Downloads a copy of the local database file (ipecs.db). Keep it somewhere safe.")):
-            if DB_PATH.exists():
-                st.download_button(t("Download backup"), DB_PATH.read_bytes(), icon=":material/download:",
-                                   file_name=f"ipecs_backup_{date.today().isoformat()}.db", mime="application/octet-stream")
+    with _box("backup", t("Back up this laptop's database"), t("Downloads a copy of the local database file (ipecs.db). Supabase keeps its own copy of every record.")):
+        from utils.config import DB_PATH
+        if DB_PATH.exists():
+            st.download_button(t("Download backup"), DB_PATH.read_bytes(), icon=":material/download:",
+                               file_name=f"ipecs_backup_{date.today().isoformat()}.db", mime="application/octet-stream")
 
 
 # ------------------------------------------------------------------ category management
@@ -316,8 +342,7 @@ if _view == "cat":
                     _push_users(hit)
                     st.session_state["adm_flash"] = t("'{c}' is now a standard category for everyone. Users' records were moved to it.", c=pc["name"])
                     st.rerun()
-    owners = {u["id"]: u["username"] for u in db.list_users()}
-    with _box("catall", t("All categories"), t("Standard categories are seen by every user. The eight built-in ones cannot be changed; standard categories you add can be renamed or deleted. Personal categories belong to one user.")):
+    with _box("catall", t("All categories"), t("Standard categories are seen by every user. The eight built-in ones cannot be changed; standard categories you add can be renamed or deleted. Personal categories belong to one user; their owner is not shown.")):
         order = sorted(summ, key=lambda c: (not c["is_system"], not (c["category_name"] in db.SYSTEM_CATEGORIES), c["category_name"].lower()))
         for c in order:
             protected = c["is_system"] and c["category_name"] in db.SYSTEM_CATEGORIES
@@ -326,9 +351,9 @@ if _view == "cat":
             elif c["is_system"]:
                 kind, sub_extra = ui.pill(t("Standard"), "green") + ui.pill(t("Added by admin"), "amber"), ""
             else:
-                kind, sub_extra = ui.pill(t("Personal"), "grey"), f" · {owners.get(c['user_id'], '?')}"
+                kind, sub_extra = ui.pill(t("Personal"), "grey"), " · " + t("made by one user")
             html = ui.row_html(ui.badge(c["category_name"]), ui.cat_label(c["category_name"]),
-                               t("{n} transaction(s)", n=c["tx_count"]) + sub_extra, ui.money(c["total"]), "", kind, flat=True)
+                               t("{n} transaction(s)", n=c["tx_count"]) + sub_extra, "", "", kind, flat=True)
             if protected:
                 st.markdown(html, unsafe_allow_html=True)
             elif ui.clickable_row(f"cat_{c['id']}", html):
@@ -341,139 +366,90 @@ if _view == "cat":
             _push_users({c["user_id"] for c in unused})
             st.rerun()
 
-# ------------------------------------------------------------------ transaction oversight
-if _view == "tx":
-    from utils import settings
-    z_now = settings.z_threshold()
-    out = db.alert_outcomes()
-    answered = out["reviewed"] + out["dismissed"]
-    rate = out["dismissed"] / answered if answered else None
-    with _box("alerts", t("Are the anomaly alerts useful?"), t("'Dismiss' means the user said the alert was not a problem. If most alerts are dismissed, IPECS warns too often: raise the threshold.")):
-        st.markdown(ui.kpis([(t("Waiting for the user"), out["active"], "", ""), (t("Reviewed"), out["reviewed"], "", ""),
-                             (t("Dismissed"), out["dismissed"], "", ""),
-                             (t("Dismiss rate"), f"{rate * 100:.0f}%" if rate is not None else "—", "", "brand")]), unsafe_allow_html=True)
-        if rate is not None and answered >= 10:
-            if rate > 0.5:
-                st.warning(t("More than half of the alerts were dismissed. Consider raising the threshold."))
-            else:
-                st.success(t("Most alerts were useful to the users. The threshold can stay."))
-        elif rate is not None:
-            st.caption(t("Only {n} alert(s) answered so far - wait for at least 10 before changing the threshold.", n=answered))
-        # the slider keeps its own value (key), loaded once from the saved setting; one Save is enough
-        if "z_slider" not in st.session_state:
-            st.session_state["z_slider"] = float(z_now)
-        with st.form("z_form", border=False):
-            z_new = st.slider(t("Anomaly threshold (|Z| above this creates an alert)"), settings.Z_MIN, settings.Z_MAX,
-                              step=0.1, key="z_slider")
-            rerun_check = st.checkbox(t("Re-check all users with the new threshold now"), value=True)
-            if st.form_submit_button(t("Save threshold"), type="primary"):
-                before = db.count_active_alerts_all()
-                settings.set_z_threshold(z_new)
-                z_now = settings.z_threshold()
-                msg = t("Threshold saved: {z}.", z=z_now)
-                if rerun_check:
-                    hit = [u for u in db.list_users() if u["role"] == "user"]
-                    with st.spinner(t("Checking...")):
-                        for u in hit:
-                            analytics.detect_anomalies(u["id"])
-                    _push_users([u["id"] for u in hit])          # sent to Supabase in the background
-                    msg += " " + t("Active alerts: {a} before, {b} now.", a=before, b=db.count_active_alerts_all())
-                st.success(msg)
-
-    with _box("review", t("Review transactions"), t("Find suspicious records across all users (largest |Z| or amount first) and flag them so the user checks them.")):
-        users_all = [u for u in db.list_users() if u["role"] == "user"]
-        f1, f2, f3, f4 = st.columns(4)
-        u_sel = f1.selectbox(t("User"), [t("All")] + [u["username"] for u in users_all])
-        cats = {ui.cat_label(c["category_name"]): c["id"] for c in db.get_all_categories()}
-        c_sel = f2.selectbox(t("Category"), [t("All")] + list(cats.keys()), key="adm_cat_f")
-        rng = f3.date_input(t("Date range"), value=(date.today() - timedelta(days=365), date.today()), key="adm_rng")
-        max_amt = f4.number_input(t("Maximum amount (RM)"), min_value=0.0, value=0.0, key="adm_max")
-        uid_filter = None if u_sel == t("All") else next(u["id"] for u in users_all if u["username"] == u_sel)
-        s, e = (rng if isinstance(rng, (tuple, list)) and len(rng) == 2 else (None, None))
-        rows = db.get_transactions(uid_filter, start=s, end=e, category_id=None if c_sel == t("All") else cats[c_sel],
-                                   max_amount=max_amt if max_amt > 0 else None)
-        opt_all, opt_unusual, opt_z, opt_amt = (t("All transactions"), t("Unusual only (|Z| > {z})", z=z_now),
-                                                t("Highest |Z| first"), t("Largest amounts first"))
-        focus = st.radio(t("Show"), [opt_all, opt_unusual, opt_z, opt_amt], horizontal=True, key="adm_focus")
-        for r_ in rows:
-            r_["_absz"] = abs(r_["z_score"] or 0.0)
-        if focus == opt_unusual:
-            rows = sorted([r_ for r_ in rows if r_["_absz"] > z_now], key=lambda r_: -r_["_absz"])
-        elif focus == opt_z:
-            rows = sorted(rows, key=lambda r_: -r_["_absz"])
-        elif focus == opt_amt:
-            rows = sorted(rows, key=lambda r_: -r_["amount"])
-        alert_map = db.alert_status_map()
-        st.markdown(ui.kpis([(t("Transactions shown"), len(rows), "", ""),
-                             (t("Unusual (|Z| > {z})", z=z_now), sum(1 for r_ in rows if r_["_absz"] > z_now), "", ""),
-                             (t("Already have an alert"), sum(1 for r_ in rows if r_["id"] in alert_map), "", "")]),
-                    unsafe_allow_html=True)
-        if rows:
-            df = pd.DataFrame(rows)
-            view = pd.DataFrame({t("User"): df["username"], t("Date"): df["date"], t("Merchant"): df["merchant"],
-                                 t("Category"): df["category_name"].map(ui.cat_label), "RM": df["amount"].round(2),
-                                 "Z": df["z_score"].fillna(0.0).astype(float).round(2),
-                                 t("Anomaly"): df["is_anomaly"].map({1: t("Yes"), 0: ""}),
-                                 t("Alert"): df["id"].map(lambda i: t(alert_map[i]) if i in alert_map else "")})
-            st.dataframe(view, width="stretch", hide_index=True, height=320)
-            st.download_button(t("Export CSV"), view.to_csv(index=False).encode("utf-8"), icon=":material/download:",
-                               file_name="ipecs_admin_transactions.csv", mime="text/csv")
-        else:
-            st.markdown(ui.empty(t("No transactions match the current filters.")), unsafe_allow_html=True)
-    if rows:
-        with _box("flag", t("Flag a suspicious transaction")):
-            flag_by_id = {r_["id"]: r_ for r_ in rows[:200]}
-
-            def _flag_label(i):
-                r_ = flag_by_id[i]
-                return (f"{r_['username']} · {r_['date']} · {r_['merchant']} · {ui.cat_label(r_['category_name'])} · "
-                        f"RM {r_['amount']:.2f}")
-
-            r = flag_by_id[st.selectbox(t("Select a transaction"), list(flag_by_id.keys()), format_func=_flag_label)]
-            existing = db.get_alert_for_transaction(r["id"])
-            b1, b2 = st.columns(2)
-            if b1.button(t("Flag for review"), type="primary", width="stretch"):
-                if existing:
-                    st.info(t("This transaction already has an alert."))
-                else:
-                    db.add_alert(r["user_id"], r["id"], r["z_score"] or 0.0)
-                    _push_user_change(r["user_id"])
-                    st.success(t("Alert created for the user."))
-            if existing and existing["status"] == "active" and b2.button(t("Resolve alert"), width="stretch"):
-                db.set_alert_status(existing["id"], r["user_id"], "reviewed")       # checked by the admin: no longer active
-                _push_user_change(r["user_id"])
-                st.success(t("Alert resolved."))
-                st.rerun()
-
 
 # ------------------------------------------------------------------ classifier & retraining
+def _pct(x):
+    return f"{x * 100:.1f}%" if x is not None else "—"
+
+
+def _show_result(res):
+    """Before/after table of one retraining run."""
+    rows = []
+    for kind in ("merchant", "item"):
+        r = res.get(kind)
+        if not r:
+            continue
+        if r.get("reason") == "no_examples":
+            verdict = t("No user examples yet - nothing to learn")
+        elif r["accepted"]:
+            verdict = t("Better or equal: new model in use")
+        else:
+            verdict = t("Worse: kept the current model")
+        rows.append({t("Model"): t(LABELS[kind]), t("User examples"): r["examples"],
+                     t("F1 before"): f"{r['f1_before']:.3f}", t("F1 after"): f"{r['f1_after']:.3f}",
+                     t("User test before"): _pct(r["user_before"]), t("User test after"): _pct(r["user_after"]),
+                     t("Result"): verdict})
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+
+
 if _view == "model":
-    from src import personal
-    acc = db.classifier_accuracy()
-    merchants, items = db.correction_examples()
+    from src import retrain
+    from src.retrain import LABELS
+    acc = admin_stats.suggestion_accuracy()
     with actions:
         with st.container(horizontal=True, horizontal_alignment="right"):
-            go = st.button(t("Retrain the category models"), type="primary", icon=":material/model_training:", key="adm_retrain")
+            go = st.button(t("Retrain and compare"), type="primary", icon=":material/model_training:", key="adm_retrain")
     if go:
-        with st.spinner(t("Retraining...")):
-            res = personal.retrain_models()
-        st.success(t("Retrained with {m} shop correction(s) and {i} item(s). Weighted F1 on the test split: "
-                     "merchant {mf:.3f}, item {if_:.3f}.", m=res["merchant_examples"], i=res["item_examples"],
-                     mf=res["merchant_f1"], if_=res["item_f1"]))
+        with st.spinner(t("Training and testing both models... (about 10-30 s)")):
+            res = retrain.retrain()
+        st.session_state["retrain_res"] = res
     st.markdown(ui.kpis([(t("Suggestions kept by users"), f"{acc['kept'] / acc['total'] * 100:.0f}%" if acc["total"] else "—",
                           ui._esc(t("{k} of {n}", k=acc["kept"], n=acc["total"])) if acc["total"] else "", "brand"),
-                         (t("Shop corrections"), len(merchants), "", ""), (t("Saved receipt items"), len(items), "", "")]),
+                         (t("Suggestions corrected"), acc["total"] - acc["kept"] if acc["total"] else 0, "", "")]),
                 unsafe_allow_html=True)
-    with _box("corr", t("Most common corrections"), t("Shows how often users had to correct the suggested category. If the same correction keeps coming back, retrain so IPECS learns it for everyone.")):
-        if acc["corrections"]:
-            for c_ in acc["corrections"]:
-                st.markdown(ui.row_html("", f"{ui.cat_label(c_['suggested'])}  →  {ui.cat_label(c_['chosen'])}",
-                                        t("IPECS suggested the first, the user chose the second"), t("{n} time(s)", n=c_["times"]),
-                                        flat=True), unsafe_allow_html=True)
-        else:
-            st.markdown(ui.empty(t("No suggestion has been corrected so far.")), unsafe_allow_html=True)
-        st.caption(t("Retraining adds what users actually saved to the training data of both Naive Bayes models, so "
-                     "the suggestions improve for everyone. Takes a few seconds."))
+    res = st.session_state.get("retrain_res")
+    if res:
+        with _box("res", t("Result of this retraining")):
+            _show_result(res)
+            st.caption(t("Data: {s}.", s=t("Supabase (all devices)") if res["source"] == "supabase" else t("this laptop only")) + " " +
+                       (t("The new model files were shared through Supabase; the phone version loads them within 10 minutes.")
+                        if res["published"] else ""))
+    with _box("how", t("How the check works")):
+        st.markdown(t("1. **Fixed test set**: 20% of the original dataset (seed 42), the same rows every time, so before and after are comparable.  \n"
+                      "2. **Before** = trained on the other 80% only. **After** = the same 80% + what users saved (shop names whose suggestion "
+                      "they corrected, and every receipt item with its category).  \n"
+                      "3. **User test**: 20% of the user examples are held back and used to check whether IPECS learned them (needs 10 or more).  \n"
+                      "4. The new model is used only if its F1 is not lower than before by more than 0.01. The old files are kept so you can undo.  \n"
+                      "Only the shop or item name and the chosen category are used - not who, how much or when."))
+    c1, c2 = st.columns(2, gap="medium")
+    with c1:
+        with _box("corr", t("Most common corrections"), t("IPECS suggested the first category, the user chose the second. If the same correction keeps coming back, retrain.")):
+            if acc["corrections"]:
+                for c_ in acc["corrections"]:
+                    st.markdown(ui.row_html("", f"{ui.cat_label(c_['suggested'])}  →  {ui.cat_label(c_['chosen'])}", "",
+                                            t("{n} time(s)", n=c_["times"]), flat=True), unsafe_allow_html=True)
+            else:
+                st.markdown(ui.empty(t("No suggestion has been corrected so far.")), unsafe_allow_html=True)
+    with c2:
+        with _box("hist", t("Earlier retraining"), t("Undo puts back the model from before the last accepted retraining.")):
+            hist = [h for h in retrain.history() if "merchant" in h][:5]
+            if not hist:
+                st.markdown(ui.empty(t("Not retrained yet.")), unsafe_allow_html=True)
+            for h in hist:
+                parts = []
+                for kind in ("merchant", "item"):
+                    r = h[kind]
+                    parts.append(f"{t(LABELS[kind])}: {r['f1_before']:.3f} → {r['f1_after']:.3f} "
+                                 + ("✓" if r["accepted"] else "✗"))
+                st.markdown(ui.row_html("", h["at"].replace("T", " ")[:16], " · ".join(parts), "", flat=True),
+                            unsafe_allow_html=True)
+            u1, u2 = st.columns(2)
+            for col, kind in ((u1, "merchant"), (u2, "item")):
+                if col.button(t("Undo {m}", m=t(LABELS[kind]).lower()), width="stretch", key=f"undo_{kind}",
+                              disabled=not retrain.backups(kind)):
+                    retrain.undo(kind)
+                    st.session_state["adm_flash"] = t("The previous {m} is back in use.", m=t(LABELS[kind]).lower())
+                    st.rerun()
 
 
 # ------------------------------------------------------------------ cloud / sync check

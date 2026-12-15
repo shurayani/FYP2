@@ -61,7 +61,7 @@ if _view == "current":
                     else:
                         st.markdown(t("Safe to spend: **{x} per day** for the next {n} day(s).",
                                       x=ui.money(b["safe_per_day"]), n=int(b["days_left"])))
-                        if b["over_on"] is not None:
+                        if b["over_on"] not in (None, "now") and not isinstance(b["over_on"], float):
                             st.markdown(f":orange[{t('At your current pace you will pass this budget on {d}.', d=ui.local_date(b['over_on']))}]")
                 e1, e2, e3 = st.columns([2, 1, 1])
                 with e1:

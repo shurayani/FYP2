@@ -1,0 +1,27 @@
+# Render Blueprint for the hosted (phone) version of IPECS.
+# Render reads this file when you choose New -> Blueprint and pick this GitHub repository.
+# The secret keys are NOT in this file: Render asks for them during setup (sync: false).
+services:
+  - type: web
+    name: ipecs
+    runtime: python
+    plan: free                  # 512 MB RAM / 0.1 CPU; sleeps after 15 min without visitors (wakes in ~1 min)
+    region: singapore           # closest to Malaysia
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: streamlit run app.py --server.port $PORT --server.address 0.0.0.0 --server.headless true --browser.gatherUsageStats false
+    healthCheckPath: /_stcore/health
+    autoDeploy: true            # every git push to main redeploys
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: IPECS_CLOUD        # hosted mode: Supabase is the permanent copy (the server disk is temporary)
+        value: "1"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_KEY
+        sync: false
+      - key: GEMINI_FALLBACK_MODEL
+        value: gemini-2.5-flash-lite

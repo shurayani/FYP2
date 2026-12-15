@@ -248,7 +248,7 @@ def sidebar_brand() -> str:
 def brand_header() -> str:
     return ("<div class='brand'>" + mark_svg() +
             "<div><div class='brand-name'>IPECS</div>"
-            f"<div class='brand-tag'>{_esc(t('Intelligent Personal Expense Categorization System'))}</div></div></div>"
+            f"<div class='brand-tag'>{_esc(t('Integrated Personal Expense Categorization System'))}</div></div></div>"
             f"<p class='brand-pitch'>{_esc(t('Snap a receipt and IPECS sorts your spending into categories, tracks your budgets and warns you about unusual expenses.'))}</p>")
 
 
@@ -620,11 +620,18 @@ MOBILE_CSS = """
 .m-hero .h-big { font-size:2rem; margin:0.1rem 0 0.5rem; }
 .m-hrow { display:flex; justify-content:space-between; margin-top:0.6rem; font-size:0.76rem; color:rgba(255,255,255,.85); }
 .m-hrow b { display:block; font-size:1.02rem; color:#fff; margin-top:1px; }
-.st-key-m_quick { display:flex !important; flex-wrap:nowrap !important; gap:0.5rem !important; margin:0.4rem 0 0.2rem; }
-.st-key-m_quick > div { flex:1 1 0 !important; min-width:0 !important; width:auto !important; }
-[class*="st-key-qa_"] button { width:100% !important; height:74px; flex-direction:column; gap:4px; border-radius:16px !important;
-  background:var(--surface) !important; border:1px solid var(--line) !important; font-size:0.74rem; }
-[class*="st-key-qa_"] button [data-testid="stIconMaterial"] { font-size:1.45rem; color:var(--brand); margin:0 !important; }
+.m-hnote { margin-top:0.45rem; font-size:0.7rem; color:rgba(255,255,255,.7); }
+/* 8 shortcuts, 4 per row, icon on top and the name under it (like a banking app) */
+.st-key-m_quick { display:grid !important; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:0.5rem !important;
+  margin:0.5rem 0 0.2rem; padding:0.7rem 0.5rem; background:var(--surface); border:1px solid var(--line); border-radius:18px; }
+.st-key-m_quick > div { width:auto !important; min-width:0 !important; }
+[class*="st-key-qa_"] button { width:100% !important; height:auto !important; min-height:0 !important; padding:0.25rem 0 !important;
+  background:transparent !important; border:0 !important; box-shadow:none !important; }
+[class*="st-key-qa_"] button, [class*="st-key-qa_"] button > div { display:flex !important; flex-direction:column !important;
+  align-items:center !important; justify-content:center !important; gap:5px !important; }
+[class*="st-key-qa_"] button [data-testid="stIconMaterial"] { font-size:1.35rem; color:var(--brand); margin:0 !important;
+  width:44px; height:44px; line-height:44px; text-align:center; border-radius:14px; background:var(--brand-soft); display:inline-block; }
+[class*="st-key-qa_"] button p { font-size:0.7rem !important; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; margin:0 !important; }
 [class*="st-key-card_m_"] { padding:0.3rem 0.9rem !important; border-radius:16px !important; }
 
 /* details open as a sheet from the bottom of the screen */

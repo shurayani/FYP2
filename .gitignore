@@ -12,3 +12,7 @@ data/window/
 desktop/build/
 desktop/dist/
 desktop/Output/
+data/retrain_log.json
+data/model_backup/
+data/model_version.txt
+data/settings.json

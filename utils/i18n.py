@@ -9,7 +9,7 @@ MS = {
     "Dashboard": "Papan Pemuka", "Account": "Akaun", "Login / Register": "Log Masuk / Daftar",
     "Receipts": "Resit", "Transactions": "Transaksi", "Categories": "Kategori", "Budget Goals": "Matlamat Belanjawan",
     "Reports": "Laporan", "Anomaly Alerts": "Amaran Anomali", "Forecast": "Ramalan", "Sync Status": "Status Penyegerakan",
-    "Admin Panel": "Panel Admin", "Intelligent Personal Expense Categorization System": "Sistem Pengkategorian Perbelanjaan Peribadi Pintar",
+    "Admin Panel": "Panel Admin", "Integrated Personal Expense Categorization System": "Sistem Pengkategorian Perbelanjaan Peribadi Bersepadu",
     "Receipt & Transaction Entry": "Kemasukan Resit & Transaksi", "Transaction Management": "Pengurusan Transaksi",
     "Expense Category Management": "Pengurusan Kategori Perbelanjaan", "Budget Goal Management": "Pengurusan Matlamat Belanjawan",
     "Spending Report Management": "Pengurusan Laporan Perbelanjaan", "Anomaly Alert Management": "Pengurusan Amaran Anomali",
@@ -919,3 +919,115 @@ MS.update({
 })
 MS.update({"Home": "Utama", "Scan": "Imbas", "Add": "Tambah", "Split bill": "Kongsi", "Bills": "Bil", "Recent": "Terkini",
            "{name} owes you": "{name} berhutang", "Unusual for {c}": "Luar biasa bagi {c}", "Check": "Semak", "overdue": "lewat"})
+MS.update({"{s} of {b} budgeted": "{s} daripada {b} yang dibajet",
+           "{x} in categories with no budget": "{x} dalam kategori tanpa belanjawan",
+           "{l} budget left ÷ {n} day(s) left (until {d}).": "Baki belanjawan {l} ÷ {n} hari lagi (hingga {d}).",
+           "= budget left ÷ {n} day(s) left this month": "= baki belanjawan ÷ {n} hari lagi bulan ini",
+           "Prices": "Harga", "Alerts": "Amaran"})
+# ---- Admin rework (Dec 2026): accounts from Supabase, reactivation requests, retrain check, no user data
+MS.update({
+    "Manage accounts, standard categories and the category models, and check that the system works.":
+        "Urus akaun, kategori standard dan model kategori, dan pastikan sistem berfungsi.",
+    "This deletes {u} and ALL their records (transactions, receipts and images, budgets, bills, splits, forecasts, personal categories) on every device. It cannot be undone.":
+        "Ini memadam {u} dan SEMUA rekodnya (transaksi, resit dan gambar, belanjawan, bil, kongsi bil, ramalan, kategori peribadi) di semua peranti. Tidak boleh dibatalkan.",
+    "Use Deactivate instead if the person may come back: their records are kept.":
+        "Guna Nyahaktif jika pengguna mungkin kembali: rekodnya disimpan.",
+    "Type the username to confirm": "Taip nama pengguna untuk mengesahkan", "Delete for good": "Padam terus",
+    "Read from Supabase: accounts from every device (laptop and phone).": "Dibaca dari Supabase: akaun dari semua peranti (laptop dan telefon).",
+    "Supabase cannot be reached: showing the accounts on this laptop only. Changes are sent at the next sync.":
+        "Supabase tidak dapat dihubungi: hanya akaun di laptop ini dipaparkan. Perubahan dihantar pada penyegerakan seterusnya.",
+    "Saved in Supabase: every device sees it now.": "Disimpan di Supabase: semua peranti nampak sekarang.",
+    "Saved on this laptop only (offline); it goes to Supabase at the next sync.": "Disimpan di laptop ini sahaja (luar talian); dihantar ke Supabase pada penyegerakan seterusnya.",
+    "Deactivate": "Nyahaktif", "Reactivate": "Aktifkan semula", "Delete account": "Padam akaun",
+    "Who can use IPECS. Deactivate an account that is misused, reset a password when someone is locked out, delete an account when the person asks for their data to be removed.":
+        "Siapa boleh guna IPECS. Nyahaktifkan akaun yang disalah guna, set semula kata laluan bila pengguna tidak dapat masuk, padam akaun bila pengguna minta datanya dibuang.",
+    "How much IPECS is used (last 6 months)": "Penggunaan IPECS (6 bulan lepas)",
+    "Counts of records added, all users together. A sudden drop to zero usually means login, scanning or sync is broken.":
+        "Bilangan rekod ditambah, semua pengguna digabungkan. Jatuh mendadak ke sifar biasanya bermaksud log masuk, imbasan atau penyegerakan rosak.",
+    "Anomaly threshold for everyone": "Ambang anomali untuk semua",
+    "Users get an alert when a spending amount is unusual for its category (|Z| above the threshold). 'Dismiss' means the user said it was not a problem. If most alerts are dismissed, IPECS warns too often: raise the threshold.":
+        "Pengguna dapat amaran bila amaun luar biasa bagi kategorinya (|Z| melebihi ambang). 'Abaikan' bermaksud pengguna kata ia bukan masalah. Jika kebanyakan amaran diabaikan, IPECS terlalu kerap memberi amaran: naikkan ambang.",
+    "Back up this laptop's database": "Sandaran pangkalan data laptop ini",
+    "Downloads a copy of the local database file (ipecs.db). Supabase keeps its own copy of every record.":
+        "Muat turun salinan fail pangkalan data tempatan (ipecs.db). Supabase menyimpan salinan setiap rekod sendiri.",
+    "Standard categories are seen by every user. The eight built-in ones cannot be changed; standard categories you add can be renamed or deleted. Personal categories belong to one user; their owner is not shown.":
+        "Kategori standard dilihat oleh semua pengguna. Lapan kategori terbina tidak boleh diubah; kategori standard yang anda tambah boleh dinamakan semula atau dipadam. Kategori peribadi milik seorang pengguna; pemiliknya tidak dipaparkan.",
+    "No user examples yet - nothing to learn": "Belum ada contoh pengguna - tiada apa untuk dipelajari",
+    "How the check works": "Cara semakan berfungsi",
+    "1. **Fixed test set**: 20% of the original dataset (seed 42), the same rows every time, so before and after are comparable.  \n2. **Before** = trained on the other 80% only. **After** = the same 80% + what users saved (shop names whose suggestion they corrected, and every receipt item with its category).  \n3. **User test**: 20% of the user examples are held back and used to check whether IPECS learned them (needs 10 or more).  \n4. The new model is used only if its F1 is not lower than before by more than 0.01. The old files are kept so you can undo.  \nOnly the shop or item name and the chosen category are used - not who, how much or when.":
+        "1. **Set ujian tetap**: 20% daripada dataset asal (seed 42), baris yang sama setiap kali, jadi sebelum dan selepas boleh dibandingkan.  \n2. **Sebelum** = dilatih dengan 80% lagi sahaja. **Selepas** = 80% yang sama + apa yang pengguna simpan (nama kedai yang cadangannya diubah, dan setiap item resit dengan kategorinya).  \n3. **Ujian pengguna**: 20% contoh pengguna diasingkan untuk menyemak sama ada IPECS mempelajarinya (perlu 10 atau lebih).  \n4. Model baru hanya diguna jika F1 tidak lebih rendah daripada sebelum melebihi 0.01. Fail lama disimpan supaya boleh dibatalkan.  \nHanya nama kedai atau item dan kategori yang dipilih digunakan - bukan siapa, berapa atau bila.",
+    "Deleting...": "Memadam...", "Could not delete: {e}": "Tidak dapat memadam: {e}", "{u} was deleted.": "{u} telah dipadam.",
+    "Removed from Supabase and this laptop.": "Dibuang dari Supabase dan laptop ini.",
+    "Supabase could not be reached: deleted on this laptop only. Delete it again when online.":
+        "Supabase tidak dapat dihubungi: dipadam di laptop ini sahaja. Padam sekali lagi bila dalam talian.",
+    "Created": "Dicipta", "created": "dicipta", "Last change": "Perubahan terakhir",
+    "The person cannot log in on any device. Records are kept.": "Pengguna tidak dapat log masuk di mana-mana peranti. Rekod disimpan.",
+    "Supabase cannot be reached, so the password cannot be changed now.": "Supabase tidak dapat dihubungi, jadi kata laluan tidak boleh ditukar sekarang.",
+    "Reactivation requests": "Permintaan aktif semula",
+    "A deactivated user asked to use IPECS again (from the login page). Approve to reactivate the account.":
+        "Pengguna yang dinyahaktif meminta untuk guna IPECS semula (dari halaman log masuk). Luluskan untuk mengaktifkan semula akaun.",
+    "Is everything working?": "Semuanya berfungsi?",
+    "Each test sends a real request now and shows how long it took. If one fails, users cannot scan receipts (Gemini) or sync and use the phone version (Supabase).":
+        "Setiap ujian menghantar permintaan sebenar sekarang dan menunjukkan tempoh masanya. Jika gagal, pengguna tidak dapat mengimbas resit (Gemini) atau menyegerak dan guna versi telefon (Supabase).",
+    "Every scan is one Gemini request. If the busiest day gets close to the plan's daily limit, set GEMINI_FALLBACK_MODEL or move to a paid plan.":
+        "Setiap imbasan ialah satu permintaan Gemini. Jika hari paling sibuk hampir had harian pelan, tetapkan GEMINI_FALLBACK_MODEL atau tukar ke pelan berbayar.",
+    "Better or equal: new model in use": "Lebih baik atau sama: model baru digunakan",
+    "Worse: kept the current model": "Lebih teruk: model semasa dikekalkan",
+    "Model": "Model", "User examples": "Contoh pengguna", "F1 before": "F1 sebelum", "F1 after": "F1 selepas",
+    "User test before": "Ujian pengguna sebelum", "User test after": "Ujian pengguna selepas", "Result": "Keputusan",
+    "Retrain and compare": "Latih semula dan bandingkan",
+    "Training and testing both models... (about 10-30 s)": "Melatih dan menguji kedua-dua model... (kira-kira 10-30 s)",
+    "Result of this retraining": "Keputusan latihan semula ini",
+    "IPECS suggested the first category, the user chose the second. If the same correction keeps coming back, retrain.":
+        "IPECS mencadangkan kategori pertama, pengguna memilih yang kedua. Jika pembetulan sama berulang, latih semula.",
+    "Earlier retraining": "Latihan semula terdahulu",
+    "Undo puts back the model from before the last accepted retraining.": "Batal mengembalikan model sebelum latihan semula terakhir yang diterima.",
+    "Requests waiting": "Permintaan menunggu", "Approve": "Lulus", "Reject": "Tolak",
+    "Request from {u} rejected. The account stays deactivated.": "Permintaan {u} ditolak. Akaun kekal dinyahaktif.",
+    "Model {m} · reply: “{r}” · {s} s": "Model {m} · jawapan: “{r}” · {s} s",
+    "Suggestions corrected": "Cadangan dibetulkan", "Undo {m}": "Batal {m}", "The previous {m} is back in use.": "{m} sebelumnya digunakan semula.",
+    "Shop-name model": "Model nama kedai", "Item model": "Model item",
+    "Accounts, sync and the phone version": "Akaun, penyegerakan dan versi telefon",
+    "Gemini answered in {s} s. Receipt scanning works.": "Gemini menjawab dalam {s} s. Imbasan resit berfungsi.",
+    "Gemini did not answer: {e}. Users are asked to use manual entry until this is fixed.":
+        "Gemini tidak menjawab: {e}. Pengguna diminta guna kemasukan manual sehingga ini dibaiki.",
+    "Reading and writing a test row...": "Membaca dan menulis baris ujian...",
+    "Supabase works: read in {r} ms, write and read back in {w} ms.": "Supabase berfungsi: baca dalam {r} ms, tulis dan baca semula dalam {w} ms.",
+    "{n} user account(s) in Supabase.": "{n} akaun pengguna dalam Supabase.", "Supabase test failed: {e}": "Ujian Supabase gagal: {e}",
+    "Marked 'looks right'": "Ditanda 'betul'", "Data: {s}.": "Data: {s}.",
+    "The new model files were shared through Supabase; the phone version loads them within 10 minutes.":
+        "Fail model baru dikongsi melalui Supabase; versi telefon memuatkannya dalam masa 10 minit.",
+    "Not retrained yet.": "Belum dilatih semula.", "Waiting": "Menunggu", "Database on this laptop": "Pangkalan data di laptop ini",
+    "Transactions added": "Transaksi ditambah", "Receipts scanned": "Resit diimbas",
+    "Every device uses it from the user's next saved transaction.": "Semua peranti menggunakannya mulai transaksi seterusnya yang disimpan pengguna.",
+    "Saved on this laptop only: Supabase could not be reached or supabase_patch_admin.sql was not run.":
+        "Disimpan di laptop ini sahaja: Supabase tidak dapat dihubungi atau supabase_patch_admin.sql belum dijalankan.",
+    "made by one user": "dicipta oleh seorang pengguna", "Key set": "Kunci ada", "No key": "Tiada kunci",
+    "Supabase (all devices)": "Supabase (semua peranti)", "this laptop only": "laptop ini sahaja",
+    "What needs your attention as administrator.": "Perkara yang perlu tindakan anda sebagai pentadbir.",
+    "Counts of all users together. A sudden drop to zero usually means login, scanning or sync is broken.":
+        "Bilangan semua pengguna digabungkan. Jatuh mendadak ke sifar biasanya bermaksud log masuk, imbasan atau penyegerakan rosak.",
+    "Receipts scanned today": "Resit diimbas hari ini", "Needs your action": "Perlu tindakan anda", "Newest accounts": "Akaun terbaru",
+    "{u} asks to be reactivated": "{u} minta diaktifkan semula", "No API key: receipt scanning is off": "Tiada kunci API: imbasan resit tidak berfungsi",
+    "No key: accounts and the phone version cannot sync": "Tiada kunci: akaun dan versi telefon tidak dapat disegerak",
+    "No requests and no setup problems.": "Tiada permintaan dan tiada masalah tetapan.", "Answer requests": "Jawab permintaan", "Fix": "Baiki",
+    "{k} of {n} suggested categories were kept. When many are corrected, retrain in Admin Panel → Classifier.":
+        "{k} daripada {n} kategori cadangan dikekalkan. Jika banyak dibetulkan, latih semula di Panel Admin → Pengelas.",
+    "Deactivating your account stops you from logging in on every device. To come back, log in and press Request reactivation; the administrator approves it.":
+        "Menyahaktifkan akaun menghalang anda log masuk di semua peranti. Untuk kembali, log masuk dan tekan Minta aktif semula; pentadbir akan meluluskannya.",
+    "Account deactivated": "Akaun dinyahaktif",
+    "{u} cannot log in until the administrator reactivates it.": "{u} tidak boleh log masuk sehingga pentadbir mengaktifkannya semula.",
+    "Your request has been sent. Try logging in again after the administrator approves it.":
+        "Permintaan anda telah dihantar. Cuba log masuk semula selepas pentadbir meluluskannya.",
+    "Message to the administrator (optional)": "Mesej kepada pentadbir (pilihan)", "Request reactivation": "Minta aktif semula",
+    "e.g. I deactivated it by mistake.": "cth. Saya tersilap nyahaktifkannya.",
+    "Request sent. The administrator will see it in the Admin Panel.": "Permintaan dihantar. Pentadbir akan melihatnya di Panel Admin.",
+    "Record a transaction without a receipt. Type the shop name and IPECS suggests the category; change it if it is wrong.":
+        "Rekod transaksi tanpa resit. Taip nama kedai dan IPECS mencadangkan kategori; tukar jika salah.",
+    "e.g. Tealive, Petronas, Mydin": "cth. Tealive, Petronas, Mydin",
+    "Suggested from your earlier choice for this shop ({n} time(s)).": "Dicadangkan dari pilihan anda sebelum ini untuk kedai ini ({n} kali).",
+    "Suggested from the shop name ({p:.0f}% sure).": "Dicadangkan dari nama kedai ({p:.0f}% pasti).",
+    "Not sure: please check it.": "Kurang pasti: sila semak.",
+    "This account has been deactivated. You can ask the administrator to reactivate it below.":
+        "Akaun ini telah dinyahaktif. Anda boleh minta pentadbir mengaktifkannya semula di bawah.",
+})

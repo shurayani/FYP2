@@ -52,16 +52,35 @@ def register(username, email, password, confirm):
     return True, "Account created. You can now log in."
 
 
-def login(username, password):
-    """Returns (user_dict | None, message)."""
+DEACTIVATED_MSG = "This account has been deactivated. You can ask the administrator to reactivate it below."
+
+
+def login_ex(username, password):
+    """Returns (user_dict | None, message, deactivated) - deactivated = {"id", "username"} when the password is
+    right but the account is deactivated (the login page then offers 'Request reactivation')."""
     user = db.get_user_by_username(username or "")
     if not user or not verify_password(password or "", user["password"]):
         user = _fetch_account(username or "", password, user)       # registered / changed on another device
         if user is None:
-            return None, "Invalid username or password."
-    if not user["is_active"]:
-        return None, "This account has been deactivated. Contact the administrator to reactivate it."
-    return {"id": user["id"], "username": user["username"], "role": user["role"], "email": user["email"]}, "OK"
+            return None, "Invalid username or password.", None
+    active = bool(user["is_active"])
+    if user["role"] != "admin":                      # the master copy of the status is in Supabase
+        from src import admin_accounts
+        remote = admin_accounts.remote_status(user["id"])
+        if remote is not None and bool(remote[0]) != active and (remote[1] or "") > (user["updated_at"] or ""):
+            active = bool(remote[0])                 # changed on another device or by the admin: follow it
+            row = dict(user)
+            row.update(is_active=int(active), updated_at=remote[1])
+            db.apply_remote_row("users", row)
+    if not active:
+        return None, DEACTIVATED_MSG, {"id": user["id"], "username": user["username"]}
+    return {"id": user["id"], "username": user["username"], "role": user["role"], "email": user["email"]}, "OK", None
+
+
+def login(username, password):
+    """Returns (user_dict | None, message)."""
+    user, msg, _ = login_ex(username, password)
+    return user, msg
 
 
 def update_profile(user_id, username, email):
@@ -91,11 +110,14 @@ def change_password(user_id, current, new, confirm):
 
 
 def deactivate_account(user_id):
-    db.update_user(user_id, is_active=0)
+    """The user deactivates their own account: written to Supabase at once (see admin_accounts)."""
+    from src import admin_accounts
+    admin_accounts.deactivate_self(user_id)
 
 
 def set_active(user_id, active: bool):
-    db.update_user(user_id, is_active=int(active))
+    from src import admin_accounts
+    admin_accounts.set_active(user_id, active)
 
 
 # ---------------------------------------------------------------- accounts created on another device

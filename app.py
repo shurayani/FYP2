@@ -39,6 +39,9 @@ if cloud_mode.ready() and cloud_mode.local_user_count() == 0:       # cloud data
         _restored = cloud_mode.restore_if_empty()
     if _restored and _restored.get("error"):
         st.warning("Saved data could not be loaded from Supabase yet: " + _restored["error"])
+if cloud_mode.ready():                         # hosted: use the model the admin retrained (checked every 10 min)
+    from src import model_store
+    model_store.refresh_if_newer()
 if os.getenv("IPECS_DEMO") == "1":
     _seed_demo_once()
 
@@ -57,8 +60,8 @@ with st.container(key="themesync"):                 # tells the CSS which theme 
     ui.theme_sync()
 
 # ----------------------------------------------------------------------------- dashboard page
-# pages that only exist in the laptop (full) version
-_LAPTOP_ONLY = {"views/4_Categories.py", "views/6_Reports.py", "views/8_Forecast.py", "views/10_Sync_Status.py"}
+# pages that only exist in the laptop (full) version: none any more, the phone reaches every module from Home
+_LAPTOP_ONLY = set()
 
 
 def page_link(path, **kw):
@@ -68,7 +71,7 @@ def page_link(path, **kw):
     st.page_link(path, **kw)
 
 
-def mobile_home(user, hello, total, budget_total, pct, safe_today, all_tx, owed, owed_total, active_alerts):
+def mobile_home(user, hello, total, budget_total, pct, safe_today, all_tx, owed, owed_total, active_alerts, budget_left=0.0, days_left=1):
     """Home of the mobile version, laid out like a banking app: greeting, the month in one green card, four quick
     actions, what needs attention, the latest transactions."""
     from src import recurring
@@ -80,18 +83,25 @@ def mobile_home(user, hello, total, budget_total, pct, safe_today, all_tx, owed,
     if st.session_state.get("tx_flash"):
         st.success(st.session_state.pop("tx_flash"))
     bar = f"<div class='h-bar'><i style='width:{max(0, min(100, pct)):.0f}%'></i></div>" if budget_total else ""
-    left = ui.money(max(budget_total - total, 0)) if budget_total else "—"
+    left = ui.money(budget_left) if budget_total else "—"
     safe = ui.money(safe_today) if budget_total else "—"
     ui.link_tile("m_hero", f"<div class='hero m-hero'><div class='h-l'><div class='h-label'>{t('Spent this month')}</div>"
                  f"<div class='h-big'>{ui.money(total)}</div>{bar}<div class='m-hrow'><div>{t('Safe to spend today')}<b>{safe}</b></div>"
-                 f"<div style='text-align:right'>{t('Budget left')}<b>{left}</b></div></div></div></div>", "views/5_Budget.py")
+                 f"<div style='text-align:right'>{t('Budget left')}<b>{left}</b></div></div>"
+                 + (f"<div class='m-hnote'>{ui._esc(t('= budget left ÷ {n} day(s) left this month', n=days_left))}</div>" if budget_total else "")
+                 + "</div></div>", "views/5_Budget.py")
     lang = st.session_state.get("lang", "en")
-    with st.container(key="m_quick", horizontal=True):
+    # shortcuts to everything that is not in the bottom bar (Scan already is the round button there)
+    with st.container(key="m_quick"):
         for key, label, icon, page, state in [
-                ("scan", t("Scan"), "document_scanner", "views/2_Receipts.py", {"_view_rc_view": "ocr", f"rc_view_{lang}": "ocr"}),
                 ("add", t("Add"), "add", "views/2_Receipts.py", {"_view_rc_view": "manual", f"rc_view_{lang}": "manual"}),
                 ("split", t("Split bill"), "call_split", "views/3_Transactions.py", {"_view_tx_view": "split", f"tx_view_{lang}": "split"}),
-                ("bills", t("Bills"), "event_repeat", "views/3_Transactions.py", {"_view_tx_view": "bills", f"tx_view_{lang}": "bills"})]:
+                ("bills", t("Bills"), "event_repeat", "views/3_Transactions.py", {"_view_tx_view": "bills", f"tx_view_{lang}": "bills"}),
+                ("price", t("Prices"), "sell", "views/3_Transactions.py", {"_view_tx_view": "price", f"tx_view_{lang}": "price"}),
+                ("reports", t("Reports"), "bar_chart", "views/6_Reports.py", {}),
+                ("forecast", t("Forecast"), "trending_up", "views/8_Forecast.py", {}),
+                ("alerts", t("Alerts"), "notifications", "views/7_Anomaly_Alerts.py", {}),
+                ("cats", t("Categories"), "category", "views/4_Categories.py", {})]:
             with st.container(key=f"qa_{key}"):
                 if st.button(label, key=f"qa_btn_{key}", icon=f":material/{icon}:"):
                     for k, v in state.items():
@@ -133,53 +143,56 @@ def mobile_home(user, hello, total, budget_total, pct, safe_today, all_tx, owed,
 
 def dashboard():
     user = ui.require_login()
-    # ADMIN DASHBOARD: 4 number cards, suggestion accuracy, activity chart, OCR engines, newest users, latest alerts
+    # ADMIN DASHBOARD: what the admin has to act on - accounts, requests, is the system working, how much it is
+    # used. Counts only: the admin never sees a user's transactions, amounts or shops.
     if user["role"] == "admin":
-        users = [u for u in db.list_users() if u["role"] == "user"]
-        actions = ui.page_header(t("Dashboard"), t("System overview for the administrator."))
+        from src import admin_accounts, admin_stats
+        from src import sync_manager
+        from utils import gemini_helper
+        users, src = admin_accounts.list_accounts()
+        reqs = admin_accounts.list_requests("pending")
+        per_day = admin_stats.scans_per_day(1)
+        acc = admin_stats.suggestion_accuracy()
+        actions = ui.page_header(t("Dashboard"), t("What needs your attention as administrator."))
         with actions:
             with st.container(horizontal=True, horizontal_alignment="right"):
                 st.page_link("views/9_Admin_Panel.py", label=t("Open Admin Panel"), icon=":material/admin_panel_settings:")
-        st.markdown(ui.kpis([(t("Total users"), len(users), "", "brand"),
-                             (t("Total transactions"), db.count_transactions_all(), "", ""),
-                             (t("Receipts uploaded"), db.count_receipts_all(), "", ""),
-                             (t("Active anomaly alerts"), db.count_active_alerts_all(), "", "")]), unsafe_allow_html=True)
-
-        acc = db.classifier_accuracy()
+        st.markdown(ui.kpis([(t("Accounts"), len(users), "", "brand"),
+                             (t("Active"), sum(1 for u in users if u["is_active"]), "", ""),
+                             (t("Requests waiting"), len(reqs), "", ""),
+                             (t("Receipts scanned today"), per_day.get(date.today().isoformat(), 0), "", "")]), unsafe_allow_html=True)
         c1, c2 = st.columns([3, 2], gap="medium")
         with c1:
             with st.container(key="box_activity"):
-                st.markdown(ui.sec(t("Activity, last 6 months")), unsafe_allow_html=True)
-                tx_m, rc_m = db.activity_by_month()
+                st.markdown(ui.sec(t("How much IPECS is used (last 6 months)")), unsafe_allow_html=True)
+                tx_m, rc_m = admin_stats.usage_by_month(6)
                 cur = analytics.month_str(date.today())
                 months = [analytics.add_months(cur, -i) for i in range(5, -1, -1)]
                 short = [ui.month_label(m)[:3] + " " + m[2:4] for m in months]
                 act = pd.DataFrame({"month": short * 2,
                                     "count": [tx_m.get(m, 0) for m in months] + [rc_m.get(m, 0) for m in months],
-                                    "type": [t("Transactions")] * 6 + [t("Receipts")] * 6})
+                                    "type": [t("Transactions added")] * 6 + [t("Receipts scanned")] * 6})
                 fig = px.bar(act, x="month", y="count", color="type", barmode="group", labels={"month": "", "count": "", "type": ""},
                              color_discrete_sequence=[ui.CHART_COLORS[0], ui.CHART_COLORS[1]])
                 fig.update_layout(height=270, legend=dict(orientation="h", y=1.15), margin=dict(t=10, b=5), bargap=0.35)
                 st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+                st.caption(t("Counts of all users together. A sudden drop to zero usually means login, scanning or sync is broken."))
         with c2:
-            with st.container(key="box_cats_all"):
-                cur_m = analytics.month_str(date.today())
-                st.markdown(ui.sec(t("Spending by category · {m}", m=ui.month_label(cur_m))), unsafe_allow_html=True)
-                tx_all = pd.DataFrame(db.get_transactions())
-                if not tx_all.empty:
-                    tx_all = tx_all[tx_all["date"].astype(str).str[:7] == cur_m]
-                if tx_all.empty:
-                    st.markdown(ui.empty(t("No spending recorded this month.")), unsafe_allow_html=True)
-                else:
-                    by = tx_all.groupby("category_name")["amount"].sum().reset_index().sort_values("amount", ascending=False)
-                    tot = float(by["amount"].sum())
-                    st.markdown("".join(
-                        f"<div class='lg-row'><span class='lg-n' style='width:55%'><span class='lg-dot' style='background:{ui.cat_colour(r_['category_name'])}'></span>"
-                        f"{ui._esc(ui.cat_label(r_['category_name']))}</span><span class='lg-b'><span class='lg-bar'><i style='width:{r_['amount'] / tot * 100:.0f}%;"
-                        f"background:{ui.cat_colour(r_['category_name'])}'></i></span></span><span class='lg-v'>{ui.money(r_['amount'])}</span></div>"
-                        for _, r_ in by.head(7).iterrows()), unsafe_allow_html=True)
-
-        c3, c4, c5 = st.columns(3, gap="medium")
+            with st.container(key="box_todo"):
+                st.markdown(ui.sec(t("Needs your action")), unsafe_allow_html=True)
+                rows = []
+                for r in reqs[:4]:
+                    rows.append(ui.row_html("", t("{u} asks to be reactivated", u=r["username"]), ui.local_time(r["created_at"]),
+                                            "", "", ui.pill(t("Waiting"), "amber"), flat=True))
+                if not gemini_helper.is_configured():
+                    rows.append(ui.row_html("", "Gemini", t("No API key: receipt scanning is off"), "", "", ui.pill(t("Fix"), "red"), flat=True))
+                if not sync_manager.is_configured():
+                    rows.append(ui.row_html("", "Supabase", t("No key: accounts and the phone version cannot sync"), "", "", ui.pill(t("Fix"), "red"), flat=True))
+                st.markdown("".join(rows) if rows else ui.empty(t("All clear."), t("No requests and no setup problems.")),
+                            unsafe_allow_html=True)
+                if reqs:
+                    st.page_link("views/9_Admin_Panel.py", label=t("Answer requests"))
+        c3, c4 = st.columns(2, gap="medium")
         with c3:
             with st.container(key="box_accuracy"):
                 st.markdown(ui.sec(t("Category suggestions kept")), unsafe_allow_html=True)
@@ -188,31 +201,19 @@ def dashboard():
                                 unsafe_allow_html=True)
                 else:
                     st.markdown(f"<div class='kpi-v' style='font-size:2rem'>{acc['kept'] / acc['total'] * 100:.0f}%</div>"
-                                f"<div class='tx-sub'>{ui._esc(t('{k} of {n} suggested categories were kept.', k=acc['kept'], n=acc['total']))}</div>",
+                                f"<div class='tx-sub'>{ui._esc(t('{k} of {n} suggested categories were kept. When many are corrected, retrain in Admin Panel → Classifier.', k=acc['kept'], n=acc['total']))}</div>",
                                 unsafe_allow_html=True)
-                    for c_ in acc["corrections"][:3]:
-                        st.markdown(ui.row_html("", f"{ui.cat_label(c_['suggested'])} → {ui.cat_label(c_['chosen'])}", "",
-                                                t("{n} time(s)", n=c_["times"]), flat=True), unsafe_allow_html=True)
         with c4:
             with st.container(key="box_users"):
-                st.markdown(ui.sec(t("Newest users")), unsafe_allow_html=True)
+                st.markdown(ui.sec(t("Newest accounts")), unsafe_allow_html=True)
                 newest = sorted(users, key=lambda u: u["created_at"] or "", reverse=True)[:5]
                 if not newest:
                     st.markdown(ui.empty(t("No users found.")), unsafe_allow_html=True)
                 for u in newest:
                     st.markdown(ui.row_html(f"<span class='tx-badge' style='background:var(--brand);border-radius:50%;width:2rem;height:2rem;flex:0 0 2rem'>"
-                                            f"{ui._esc(u['username'][:1].upper())}</span>", u["username"], ui.local_time(u["created_at"], False),
-                                            t("{n} transaction(s)", n=u["tx_count"]), "",
-                                            "" if u["is_active"] else ui.pill(t("Deactivated"), "grey"), flat=True), unsafe_allow_html=True)
-        with c5:
-            with st.container(key="box_admin_alerts"):
-                st.markdown(ui.sec(t("Latest anomaly alerts")), unsafe_allow_html=True)
-                alerts = db.recent_alerts_all(5)
-                if not alerts:
-                    st.markdown(ui.empty(t("All clear."), t("No active anomaly alerts.")), unsafe_allow_html=True)
-                for a_ in alerts:
-                    st.markdown(ui.row_html(ui.badge(a_["category_name"]), a_["merchant"].title(), f"{a_['username']} · {ui.cat_label(a_['category_name'])}",
-                                            ui.money(a_["amount"]), f"Z {a_['z_score']:.2f}", "", flat=True), unsafe_allow_html=True)
+                                            f"{ui._esc(u['username'][:1].upper())}</span>", u["username"], ui.local_time(u["created_at"]),
+                                            "", "", ui.pill(t("Active"), "green") if u["is_active"] else ui.pill(t("Deactivated"), "grey"),
+                                            flat=True), unsafe_allow_html=True)
         return
 
     # USER DASHBOARD: first collect the numbers, then draw: header -> hero -> number tiles -> charts -> lists
@@ -228,6 +229,9 @@ def dashboard():
     bva = analytics.budget_vs_actual(uid, month)
     pace = analytics.budget_pace(uid, month)
     budget_total = float(bva["budget"].sum()) if not bva.empty else 0.0
+    budget_spent = float(bva["actual"].sum()) if not bva.empty else 0.0          # only categories that have a budget
+    budget_left = float(bva["remaining"].clip(lower=0).sum()) if not bva.empty else 0.0
+    unbudgeted = max(total - budget_spent, 0.0)                                  # spending in categories with no budget
     pct = (bva["actual"].sum() / budget_total * 100) if budget_total > 0 else None
     month_last = date.fromisoformat(analytics.month_bounds(month)[1])
     days_left = (month_last - date.today()).days + 1
@@ -241,7 +245,7 @@ def dashboard():
     hour = __import__("datetime").datetime.now().hour
     hello = t("Good morning") if hour < 12 else t("Good afternoon") if hour < 18 else t("Good evening")
     if IS_MOBILE:
-        return mobile_home(user, hello, total, budget_total, pct, safe_today, all_tx, owed, owed_total, active_alerts)
+        return mobile_home(user, hello, total, budget_total, pct, safe_today, all_tx, owed, owed_total, active_alerts, budget_left, days_left)
     actions = ui.page_header(f"{hello}, {user['username']}",
                              t("{d} · {n} day(s) left this month", d=ui.full_date(date.today()), n=days_left))
     with actions:
@@ -256,9 +260,11 @@ def dashboard():
     # HERO: spent this month (with the budget bar) | safe to spend today
     if budget_total:
         bar = f"<div class='h-bar'><i style='width:{max(0, min(100, pct)):.0f}%'></i></div>"
-        note = t("{p:.0f}% of your {b} budget", p=pct, b=ui.money(budget_total))
-        safe_note = (t("Spend at most this each day and every budget lasts until {d}.", d=ui.local_date(month_last))
-                     if safe_today > 0.005 else t("This month's budgets are used up."))
+        note = t("{s} of {b} budgeted", s=ui.money(budget_spent), b=ui.money(budget_total))
+        if unbudgeted > 0.005:
+            note += " · " + t("{x} in categories with no budget", x=ui.money(unbudgeted))
+        safe_note = (t("{l} budget left ÷ {n} day(s) left (until {d}).", l=ui.money(budget_left), n=days_left,
+                       d=ui.local_date(month_last)) if safe_today > 0.005 else t("This month's budgets are used up."))
         safe_val = ui.money(safe_today)
     else:
         bar, note = "", t("No monthly budget set yet.")
@@ -272,7 +278,7 @@ def dashboard():
     # number tiles: each opens the page where the number comes from
     lang = st.session_state.get("lang", "en")
     tiles = [
-        ("t_budget", (t("Budget left"), ui.money(max(budget_total - total, 0)) if budget_total else "—",
+        ("t_budget", (t("Budget left"), ui.money(budget_left) if budget_total else "—",
                       ui._esc(t("of {b}", b=ui.money(budget_total))) if budget_total else ui._esc(t("No budget set")), ""),
          "views/5_Budget.py", None),
         ("t_last", (t("Last month"), ui.money(last_total), ui._esc(ui.month_label(last_m)), ""), "views/6_Reports.py"
@@ -380,11 +386,6 @@ else:
     pages = [st.Page(dashboard, title=t("Dashboard"), url_path="dashboard", default=True), account_page]
     if user["role"] == "admin":
         pages.append(st.Page("views/9_Admin_Panel.py", title=t("Admin Panel")))
-    elif IS_MOBILE:
-        pages += [st.Page("views/2_Receipts.py", title=t("Receipts")),
-                  st.Page("views/3_Transactions.py", title=t("Transactions")),
-                  st.Page("views/5_Budget.py", title=t("Budgets")),
-                  st.Page("views/7_Anomaly_Alerts.py", title=t("Anomaly Alerts"))]
     else:
         pages += [st.Page("views/2_Receipts.py", title=t("Receipts")),
                   st.Page("views/3_Transactions.py", title=t("Transactions")),

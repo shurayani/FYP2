@@ -1,4 +1,4 @@
-# IPECS – Intelligent Personal Expense Categorization System
+# IPECS – Integrated Personal Expense Categorization System
 
 Implementation of the FYP report (BI23110065): Python · Streamlit · SQLite · OpenCV · Gemini (receipt extraction) ·
 TF-IDF + Multinomial Naïve Bayes · Z-score anomaly detection · Prophet forecasts · Supabase offline-first sync · EN/BM interface.

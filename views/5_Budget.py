@@ -77,7 +77,7 @@ if _view == "current":
                     note = f"<div class='lg-warn'>{ui._esc(t('Over budget by {x}.', x=ui.money(b['actual'] - b['budget'])))}</div>"
                 else:
                     note = f"<div class='tx-sub' style='margin-top:.4rem'>{ui._esc(t('Safe to spend {x} per day.', x=ui.money(b['safe_per_day'])))}"
-                    if b["over_on"] is not None:
+                    if isinstance(b["over_on"], date):
                         note += " " + ui._esc(t("At this pace you pass the budget on {d}.", d=ui.local_date(b["over_on"])))
                     note += "</div>"
             with st.container(key=f"card_li_bud_{b['budget_id']}"):

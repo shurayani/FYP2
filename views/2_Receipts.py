@@ -1,5 +1,6 @@
-"""Module 2: Receipt Management - upload / camera, hybrid OCR, confirmation form, manual entry, gallery.
-A receipt can be saved as ONE transaction or split across SEVERAL categories (one transaction per category)."""
+"""Module 2: Receipt Management - upload / camera, Gemini extraction, confirmation form, manual entry, gallery.
+A scanned receipt with items is saved as one transaction per category of its items (each item keeps its own
+category); without items it is saved as one transaction. Manual entry is always one transaction."""
 import uuid
 from datetime import date
 
@@ -27,38 +28,6 @@ _view = ui.view_switcher("rc_view", {"ocr": t("Scan receipt"), "manual": t("Manu
 
 def _category_index(cat_id):
     return labels.index(id_to_label[cat_id]) if cat_id in id_to_label else 0
-
-
-# Helpers used only on this page (they use cats / labels defined above).
-def split_section(key, total, default_label, initial_rows=None):
-    """Optional 'split across several categories' editor.
-    initial_rows = suggested [(category_label, amount), ...] (e.g. from Gemini); the box is then pre-ticked.
-    Returns (rows, ok): rows = [(category_label, amount), ...] or None when splitting is off;
-    ok = True when the rows add up exactly to the total."""
-    st.session_state.setdefault(f"{key}_split", bool(initial_rows and len(initial_rows) > 1))
-    if not st.checkbox(t("Split across several categories"), key=f"{key}_split"):
-        return None, True
-    st.caption(t("Set the total first, then edit the rows. Add a row by clicking the empty row at the bottom of the table."))
-    if initial_rows:
-        base = pd.DataFrame({"category": [c for c, _ in initial_rows], "amount": [a for _, a in initial_rows]})
-    else:
-        base = pd.DataFrame({"category": [default_label], "amount": [round(float(total), 2)]})
-    edited = st.data_editor(
-        base, num_rows="dynamic", hide_index=True, width="stretch", key=f"{key}_ed_{round(float(total), 2)}",
-        column_config={
-            "category": st.column_config.SelectboxColumn(t("Category"), options=labels, required=True),
-            "amount": st.column_config.NumberColumn(t("Amount (RM)"), min_value=0.01, step=0.10, format="%.2f", required=True),
-        })
-    rows = [(r["category"], round(float(r["amount"]), 2)) for _, r in edited.iterrows()
-            if pd.notna(r["category"]) and pd.notna(r["amount"]) and float(r["amount"]) > 0]
-    allocated = round(sum(a for _, a in rows), 2)
-    remaining = round(float(total) - allocated, 2)
-    ok = bool(rows) and abs(remaining) < 0.005
-    if ok:
-        st.success(t("Allocated {a} of {tot}.", a=ui.money(allocated), tot=ui.money(total)))
-    else:
-        st.warning(t("Allocated {a} of {tot}. Remaining: {r}", a=ui.money(allocated), tot=ui.money(total), r=ui.money(remaining)))
-    return rows, ok
 
 
 def _spread(groups, diff):
@@ -241,12 +210,7 @@ if _view == "ocr":
         if use_items:
             item_rows, groups, items_ok = item_editor(f"cf_{k}", items, amount, default_label)
         else:
-            initial = None
-            if sug and abs(amount - float(res["amount"])) < 0.005:      # only while the total is unchanged
-                initial = [(ui.cat_label(c), a) for c, a in sug["rows"] if ui.cat_label(c) in cats]
-            rows, split_ok = split_section(f"cf_{k}", amount, default_label, initial)
-            if rows is None:
-                cat_label = st.selectbox(t("Category"), labels, index=_category_index(res["category_id"]), key=f"cf_c_{k}")
+            cat_label = st.selectbox(t("Category"), labels, index=_category_index(res["category_id"]), key=f"cf_c_{k}")
         ui.new_category_box(uid, "rc")          # a missing category can be created here (also on mobile)
         c3, c4 = st.columns(2)
         save = c3.button(t("Confirm and save"), type="primary", key=f"cf_save_{k}")
@@ -257,8 +221,6 @@ if _view == "ocr":
                 st.error(t("Merchant and a positive amount are required."))
             elif use_items and not items_ok:
                 st.error(t("Please fix the items so they add up to the receipt total."))
-            elif not use_items and rows is not None and not split_ok:
-                st.error(t("The split amounts must add up exactly to the total."))
             elif ui.budget_gate(uid, [(cats[l], a) for l, a in (groups if use_items else
                                       (rows if rows is not None else [(cat_label, amount)]))], tx_date, "scan"):
                 # SAVE: image file -> receipt row -> one transaction per category (+ item rows) -> re-check anomalies
@@ -291,55 +253,50 @@ if _view == "ocr":
 
 # ------------------------------------------------------------------------- manual entry
 if _view == "manual":
-    st.caption(t("Record a transaction without a receipt. Leave the category on Auto to let the classifier decide."))
+    st.caption(t("Record a transaction without a receipt. Type the shop name and IPECS suggests the category; change it if it is wrong."))
     n = st.session_state.setdefault("manual_n", 0)          # bumping it clears the form after a save
     if st.session_state.get("manual_flash"):
         text, low = st.session_state.pop("manual_flash")
         st.success(text)
-        if low:
-            st.warning(t("Low confidence: please check the category in the Transactions page."))
-    auto = t("Auto (classify automatically)")
-    merchant = st.text_input(t("Merchant"), key=f"man_m_{n}")
+    merchant = st.text_input(t("Merchant"), key=f"man_m_{n}", placeholder=t("e.g. Tealive, Petronas, Mydin"))
     c1, c2 = st.columns(2)
     tx_date = c1.date_input(t("Date"), value=date.today(), key=f"man_d_{n}")
     with c2:
         amount = ui.money_input(t("Amount (RM)"), value=0.0, key=f"man_a_{n}")
-    guess = id_to_label.get(db.category_uuid(classifier.predict_category_name(merchant)), labels[0]) if merchant.strip() else labels[0]
-    rows, split_ok = split_section(f"man_{n}", amount, guess)
-    if rows is None:
-        cat_choice = st.selectbox(t("Category"), [auto] + labels, key=f"man_c_{n}")
+    # SUGGESTION, shown before saving: the user's own earlier choice for this shop first, else Naive Bayes on the name
+    sug_id, sug_note, low_conf = None, "", False
+    if merchant.strip():
+        mem = personal.merchant_memory(uid, merchant)
+        if mem and mem["id"] in id_to_label:
+            sug_id = mem["id"]
+            sug_note = t("Suggested from your earlier choice for this shop ({n} time(s)).", n=mem["times"])
+        else:
+            cat_name, conf = classifier.predict_with_confidence(merchant)
+            if db.category_uuid(cat_name) in id_to_label:
+                sug_id, low_conf = db.category_uuid(cat_name), conf < LOW_CONFIDENCE_THRESHOLD
+                sug_note = (t("Suggested from the shop name ({p:.0f}% sure).", p=conf * 100) +
+                            (" " + t("Not sure: please check it.") if low_conf else ""))
+    ck = f"man_c_{n}"
+    if st.session_state.get(f"{ck}_for") != merchant.strip().lower():   # new shop name -> preselect its suggestion
+        st.session_state[f"{ck}_for"] = merchant.strip().lower()
+        if sug_id:
+            st.session_state[ck] = id_to_label[sug_id]
+    cat_choice = st.selectbox(t("Category"), labels, key=ck)
+    if sug_note:
+        (st.warning if low_conf else st.caption)(sug_note)
     ui.new_category_box(uid, "rc")              # a missing category can be created here (also on mobile)
     go = st.button(t("Save transaction"), type="primary", key=f"man_save_{n}")
     if go:
         if not merchant.strip() or amount <= 0:
             st.error(t("Merchant and a positive amount are required."))
-        elif rows is not None and not split_ok:
-            st.error(t("The split amounts must add up exactly to the total."))
         else:
-            low_conf, cid = False, None
-            if rows is None:
-                if cat_choice == auto:
-                    mem = personal.merchant_memory(uid, merchant)          # the user's own earlier choice first
-                    if mem:
-                        cid = mem["id"]
-                    else:
-                        cat_name, conf = classifier.predict_with_confidence(merchant)
-                        cid, low_conf = db.category_uuid(cat_name), conf < LOW_CONFIDENCE_THRESHOLD
-                else:
-                    cid = cats[cat_choice]
-                if cid not in id_to_label:                    # predicted category missing/deleted -> first available
-                    cid = list(cats.values())[0]
-            parts = [(cats[l], a) for l, a in rows] if rows is not None else [(cid, amount)]
-            if not ui.budget_gate(uid, parts, tx_date, "manual"):
+            cid = cats[cat_choice]
+            if not ui.budget_gate(uid, [(cid, amount)], tx_date, "manual"):
                 st.stop()                                 # first press over budget: warning shown, nothing saved
-            if rows is not None:
-                for label, amt in rows:
-                    db.add_transaction(uid, merchant, tx_date, amt, cats[label], is_manual=True)
-                text = t("{n} transactions saved.", n=len(rows)) if len(rows) > 1 else t("Transaction saved.")
-            else:
-                db.add_transaction(uid, merchant, tx_date, amount, cid, is_manual=True,
-                                   predicted_category_id=cid if cat_choice == auto else None)
-                text = f"{t('Transaction saved.')} {t('Category')}: {id_to_label[cid]}"
+            # predicted_category_id = what IPECS suggested; if the user changed it, that is a correction the
+            # Admin Panel counts and retraining learns from
+            db.add_transaction(uid, merchant, tx_date, amount, cid, is_manual=True, predicted_category_id=sug_id)
+            text = f"{t('Transaction saved.')} {t('Category')}: {id_to_label[cid]}"
             analytics.detect_anomalies(uid)
             st.session_state["manual_flash"] = (text, low_conf)
             st.session_state["manual_n"] = n + 1

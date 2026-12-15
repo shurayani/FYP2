@@ -2,7 +2,7 @@
   "id": "/",
   "name": "IPECS - Expense Tracker",
   "short_name": "IPECS",
-  "description": "Intelligent Personal Expense Categorization System",
+  "description": "Integrated Personal Expense Categorization System",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
