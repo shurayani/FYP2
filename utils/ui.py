@@ -80,14 +80,48 @@ def online_status(max_age: int = 30) -> bool:
     return st.session_state["_online"]
 
 
-def run_auto_sync(user_id):
-    """Sync once per session at login (FR16/FR17) when Supabase is configured and reachable."""
+HOME_PAGE = None          # set by app.py on every run: the default (Dashboard / login) page
+
+
+def logout(extra_keep=()):
+    """Log out and go to the main address. Without the switch the browser stays on e.g. /Account, a page the
+    logged-out app does not have: Streamlit then shows "Page not found" over the login form, which also
+    blocks the Enter key, and after the next login the user lands on that old page instead of the Dashboard."""
+    keep = {k: st.session_state.get(k) for k in ("lang", "lang_choice", "_lang_prev", *extra_keep)
+            if k in st.session_state}
+    st.session_state.clear()
+    st.session_state.update(keep)
+    if HOME_PAGE is not None:
+        st.switch_page(HOME_PAGE)
+    st.rerun()
+
+
+SYNC_PUSH_EVERY = 20       # seconds: send new changes to Supabase at most this often
+SYNC_FULL_EVERY = 300      # seconds: also fetch changes made on other devices (e.g. the phone) this often
+
+
+def run_auto_sync(user_id, force=False):
+    """Synchronisation is a background feature of the system, not a module with its own page (FR16/FR17):
+    at login a full sync; afterwards new changes are sent within SYNC_PUSH_EVERY seconds and changes from the
+    other devices are fetched every SYNC_FULL_EVERY seconds, whenever the laptop is online. Offline, changes
+    wait (pending) and go out by themselves when the connection is back. Never raises."""
     from src import sync_manager
-    if st.session_state.get("_auto_synced") or not sync_manager.is_configured():
+    if not sync_manager.is_configured() or not online_status():
         return
-    st.session_state["_auto_synced"] = True
-    if online_status():
-        st.session_state["last_sync_result"] = sync_manager.sync_now(user_id)
+    now_ = time.time()
+    try:
+        if force or not st.session_state.get("_auto_synced") or \
+                now_ - st.session_state.get("_last_full_sync", 0) > SYNC_FULL_EVERY:
+            st.session_state["_auto_synced"] = True
+            st.session_state["_last_full_sync"] = st.session_state["_last_push"] = now_
+            st.session_state["last_sync_result"] = sync_manager.sync_now(user_id)
+        elif now_ - st.session_state.get("_last_push", 0) > SYNC_PUSH_EVERY:
+            st.session_state["_last_push"] = now_
+            from src import db_manager as db
+            if db.sync_counts(user_id)["pending"]:
+                sync_manager.push_pending(user_id, {"pushed": 0, "pulled": 0, "conflicts": []})
+    except Exception:
+        pass                                   # stays pending; tried again on the next page change
 
 
 def month_options(n_back: int = 12, n_forward: int = 1):
@@ -343,6 +377,13 @@ def full_date(d) -> str:
     if st.session_state.get("lang") == "ms":
         return f"{_DAYS_MS[d.weekday()]}, {d.day} {_MONTHS_MS[d.month - 1]} {d.year}"
     return f"{d:%A}, {d.day} {d:%B %Y}"
+
+
+def go_scan():
+    """'Scan a receipt' opens Receipts -> Scan receipt."""
+    st.session_state["_view_rc_view"] = "ocr"
+    st.session_state[f"rc_view_{st.session_state.get('lang', 'en')}"] = "ocr"
+    st.switch_page("views/2_Receipts.py")
 
 
 def go_manual_entry():

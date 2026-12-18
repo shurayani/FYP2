@@ -1043,3 +1043,6 @@ MS.update({"Your note": "Nota anda", "IPECS": "IPECS",
                "Apa sebenarnya item ini, cth. 'tuala wanita malam' untuk nama yang pendek atau kurang jelas. IPECS belajar daripadanya apabila model dilatih semula.",
            "Tip: if an item name is short or unclear, write what it is in Your note. IPECS remembers your category for that item next time.":
                "Tip: jika nama item pendek atau kurang jelas, tulis apa item itu dalam Nota anda. IPECS ingat kategori anda untuk item itu pada kali seterusnya."})
+MS.update({"{p} change(s) waiting to sync": "{p} perubahan menunggu untuk disegerak",
+           "All changes synced · {when}": "Semua perubahan disegerak · {when}",
+           "Not synced yet": "Belum disegerak"})

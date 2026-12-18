@@ -63,7 +63,7 @@ with st.container(key="themesync"):                 # tells the CSS which theme 
 # pages that only exist in the laptop (full) version. The phone version is the light companion for daily
 # capture and checks (scan, add, transactions, split bills, bills, budgets, alerts); analysis and setup
 # (reports, forecasts, categories, sync status, admin) are done on the laptop.
-_LAPTOP_ONLY = {"views/4_Categories.py", "views/6_Reports.py", "views/8_Forecast.py", "views/10_Sync_Status.py"}
+_LAPTOP_ONLY = {"views/4_Categories.py", "views/6_Reports.py", "views/8_Forecast.py"}
 
 
 def page_link(path, **kw):
@@ -271,7 +271,8 @@ def dashboard():
                              t("{d} · {n} day(s) left this month", d=ui.full_date(date.today()), n=days_left))
     with actions:
         with st.container(horizontal=True, horizontal_alignment="right"):
-            st.page_link("views/2_Receipts.py", label=t("Scan a receipt"), icon=":material/photo_camera:")
+            if st.button(t("Scan a receipt"), icon=":material/photo_camera:", key="dash_scan"):
+                ui.go_scan()
             if st.button(t("Add expense"), type="primary", icon=":material/add:", key="dash_add"):
                 ui.go_manual_entry()
     if st.session_state.get("tx_flash"):
@@ -400,9 +401,14 @@ if user and user["role"] == "admin" and IS_MOBILE:      # safety net: the admin 
     st.session_state.pop("user", None)
     user = None
 account_page = st.Page("views/1_Account.py", title=t("Account"))
-sync_page = None
 if not user:
-    pages = [st.Page("views/1_Account.py", title=t("Login / Register"))]
+    # the login page also answers the addresses of the other pages (e.g. /Account after logging out, an old
+    # bookmark, or a tab left open while the server restarted), so Streamlit never shows "Page not found"
+    login_title = t("Login / Register")
+    pages = [st.Page("views/1_Account.py", title=login_title, url_path="login", default=True)] + \
+            [st.Page("views/1_Account.py", title=login_title, url_path=u)
+             for u in ("Account", "dashboard", "Receipts", "Transactions", "Budget", "Forecast", "Reports",
+                       "Anomaly_Alerts", "Categories", "Sync_Status", "Admin_Panel")]
 else:
     pages = [st.Page(dashboard, title=t("Dashboard"), url_path="dashboard", default=True), account_page]
     if user["role"] == "admin":
@@ -414,11 +420,10 @@ else:
                       ("views/4_Categories.py", t("Categories"))]
         # phone = light companion: the laptop-only pages are not registered at all, so they cannot be opened
         pages += [st.Page(p_, title=n_) for p_, n_ in user_pages if not (IS_MOBILE and p_ in _LAPTOP_ONLY)]
-        # synchronisation is part of the system (not a module): its status page sits apart from the module menu
-        if not IS_MOBILE:
-            sync_page = st.Page("views/10_Sync_Status.py", title=t("Sync Status"))
-            pages.append(sync_page)
+        # synchronisation is part of the system, not a module: it runs in the background (ui.run_auto_sync)
+        # and its state is shown in the sidebar card, so it has no page of its own
 nav = st.navigation(pages, position="hidden")      # our own sidebar menu is drawn below
+ui.HOME_PAGE = pages[0]
 if user and st.session_state.pop("_goto_dashboard", False):
     st.switch_page(pages[0])
 
@@ -460,7 +465,7 @@ with (st.sidebar if user and not IS_MOBILE else st.container(key="nosidebar")):
                   "Anomaly_Alerts": "Check", "Categories": "Check"}
         shown_group = None
         for p_ in pages:
-            if p_.title in (account_page.title, sync_page.title if sync_page else None):
+            if p_.title == account_page.title:
                 continue
             g = groups.get(p_.url_path)
             if g and g != shown_group:
@@ -474,20 +479,26 @@ with (st.sidebar if user and not IS_MOBILE else st.container(key="nosidebar")):
             ui.run_auto_sync(user["id"])
             cloud_mode.push_now(user["id"])          # cloud: save changes to Supabase immediately
             sc = db.sync_counts(user["id"])
-            sync_line = (f"<div class='ss-sub'>{t('Sync: {p} pending · {c} conflict(s)', p=sc['pending'], c=sc['conflict'])}</div>")
+            if sc["pending"]:
+                sync_line = t("{p} change(s) waiting to sync", p=sc["pending"])
+            elif sc["last_sync"]:
+                sync_line = t("All changes synced · {when}", when=ui.local_time(sc["last_sync"]))
+            else:
+                sync_line = t("Not synced yet")
+            sync_line = f"<div class='ss-sub'>{sync_line}</div>"
         st.markdown(f"<div class='side-card'><div class='side-status'><i style='background:{'#22A06B' if online else '#C2410C'}'></i>"
                     f"{t('Online') if online else t('Offline')}</div><div class='ss-sub'>"
                     f"{t('Scanning and sync available') if online else t('Use manual entry; changes sync later')}</div>{sync_line}</div>",
                     unsafe_allow_html=True)
-        if sync_page:
-            nav_item(sync_page, t("Sync Status"))
+        if user["role"] != "admin" and not cloud_mode.enabled() and online:
+            if st.button(t("Sync now"), key="side_sync", type="tertiary", icon=":material/sync:"):
+                with st.spinner(t("Synchronising...")):
+                    ui.run_auto_sync(user["id"], force=True)
+                st.rerun()
         if user["role"] == "admin":
             admin_watch()
     if user and st.button(t("Log out"), width="stretch", icon=":material/logout:"):
-        keep = {k: st.session_state.get(k) for k in ("lang_choice", "_lang_prev")}
-        st.session_state.clear()
-        st.session_state.update(keep)
-        st.rerun()
+        ui.logout()
 
 def mobile_nav():
     """Phone app style bar at the bottom: Home · Transactions · (Scan) · Budgets · Account."""

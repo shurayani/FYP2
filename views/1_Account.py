@@ -190,12 +190,6 @@ with right:
                 confirm = st.checkbox(t("I understand and want to deactivate my account"))
                 if st.button(t("Deactivate my account"), disabled=not confirm):
                     auth.deactivate_account(user["id"])
-                    lang = st.session_state.get("lang", "en")
-                    st.session_state.clear()
-                    st.session_state["lang"] = lang
-                    st.rerun()
+                    ui.logout()
         if st.button(t("Log out"), key="logout_account", icon=":material/logout:"):
-            lang = st.session_state.get("lang", "en")
-            st.session_state.clear()
-            st.session_state["lang"] = lang
-            st.rerun()
+            ui.logout()
