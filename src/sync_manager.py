@@ -106,6 +106,8 @@ def _for_remote(table, row):
     if table == "transactions" and "predicted_category_id" in row \
             and not remote_supports("transactions", "predicted_category_id"):
         return {k: v for k, v in row.items() if k != "predicted_category_id"}
+    if table == "transaction_items" and "note" in row and not remote_supports("transaction_items", "note"):
+        return {k: v for k, v in row.items() if k != "note"}
     return row
 
 

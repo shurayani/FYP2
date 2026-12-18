@@ -22,7 +22,8 @@ def receipt_html(r, items, splits, n_parts=1) -> str:
         for i in items:
             lines.append(f"<div class='slip-line'><span class='slip-item'>{_e(i['item_name'])}</span>"
                          f"<span class='slip-dots'></span><span class='slip-amt'>{i['amount']:,.2f}</span></div>"
-                         f"<div class='slip-tag'>{_e(ui.cat_label(i['category_name']))}</div>")
+                         f"<div class='slip-tag'>{_e(ui.cat_label(i['category_name']))}"
+                         + (f" · {_e(i['note'])}" if i.get("note") else "") + "</div>")
         items_sum = round(sum(float(i["amount"]) for i in items), 2)
         diff = round(paid - items_sum, 2)
         if abs(diff) > 0.005:

@@ -41,7 +41,7 @@ def _spread(groups, diff):
 
 def item_editor(key, items, total, default_label):
     """Item-level editor: one row per purchased item, each with its own category.
-    Returns (item_rows, groups, ok): item_rows = [(name, amount, category_label)], groups = [(category_label, amount)]
+    Returns (item_rows, groups, ok): item_rows = [(name, amount, category_label, note)], groups = [(category_label, amount)]
     (items grouped by category; a small tax/rounding/discount difference is added to the biggest group)."""
     base = pd.DataFrame({
         "item": [i["name"] or "-" for i in items],
@@ -59,7 +59,9 @@ def item_editor(key, items, total, default_label):
         if mc and i.get("category") and mc != i["category"]:
             return t("Model suggests {c}", c=ui.cat_label(mc))
         return ""
-    base["note"] = [_note(i) for i in items]
+    base["hint"] = [_note(i) for i in items]          # what IPECS did (read-only)
+    base["note"] = [t("Discount {d} (price {p})", d=ui.money(i["discount"]), p=ui.money(i["price"]))
+                    if i.get("discount") else "" for i in items]   # the user's own note (editable)
     unknown = sum(1 for i in items if not (i["category"] and ui.cat_label(i["category"]) in cats))
     if unknown:
         st.warning(t("{n} item(s) could not be categorised because the name is unreadable or only a code. They use the shop's category - please check them.", n=unknown))
@@ -69,16 +71,22 @@ def item_editor(key, items, total, default_label):
             "item": st.column_config.TextColumn(t("Item"), required=True),
             "amount": st.column_config.NumberColumn(t("Amount (RM)"), min_value=0.01, step=0.10, format="%.2f", required=True),
             "category": st.column_config.SelectboxColumn(t("Category"), options=labels, required=True),
-            "note": st.column_config.TextColumn(t("Note"), disabled=True),
+            "hint": st.column_config.TextColumn(t("IPECS"), disabled=True),
+            "note": st.column_config.TextColumn(t("Your note"), max_chars=120,
+                                                help=t("What the item really is, e.g. 'overnight pads' for a short "
+                                                       "or unclear name. IPECS learns from it when the model is retrained.")),
         })
-    item_rows = [(str(r["item"]).strip(), round(float(r["amount"]), 2), r["category"]) for _, r in edited.iterrows()
+    st.caption(t("Tip: if an item name is short or unclear, write what it is in Your note. "
+                 "IPECS remembers your category for that item next time."))
+    item_rows = [(str(r["item"]).strip(), round(float(r["amount"]), 2), r["category"],
+                  (str(r["note"]).strip() if pd.notna(r.get("note")) else "")) for _, r in edited.iterrows()
                  if pd.notna(r["item"]) and pd.notna(r["amount"]) and pd.notna(r["category"])
                  and float(r["amount"]) > 0 and str(r["item"]).strip()]
     if not item_rows:
         st.warning(t("Add at least one item."))
         return [], [], False
     groups = {}
-    for _, amt, label in item_rows:
+    for _, amt, label, _n in item_rows:
         groups[label] = round(groups.get(label, 0.0) + amt, 2)
     items_sum = round(sum(groups.values()), 2)
     diff = round(float(total) - items_sum, 2)          # < 0: discount / voucher,  > 0: delivery, service charge, tax
@@ -121,6 +129,10 @@ if _view == "ocr":
     if img_file is not None:
         data = img_file.getvalue()
         fname = getattr(img_file, "name", "camera.jpg") or "camera.jpg"
+        sig = (fname, len(data))
+        if st.session_state.get("_scan_sig") != sig:          # a different photo: forget the old "could not read" message
+            st.session_state["_scan_sig"] = sig
+            st.session_state.pop("_scan_unavailable", None)
         ok, msg = receipt_manager.validate_upload(fname, len(data))
         if not ok:
             st.error(t(msg))
@@ -152,6 +164,7 @@ if _view == "ocr":
                             res["confidence"] = 1.0
                         st.session_state["ocr_result"] = {**res, "file_name": fname, "data": data,
                                                           "uid": uuid.uuid4().hex[:8]}
+                        st.session_state.pop("_scan_unavailable", None)   # this read worked: drop the old message
                     except ocr_module.NotAReceipt as e:
                         st.session_state.pop("ocr_result", None)
                         st.warning(t(str(e)))
@@ -162,6 +175,8 @@ if _view == "ocr":
                         st.session_state.pop("ocr_result", None)
                         st.error(f"{t('Extraction failed')}: {e}")
 
+    if img_file is None:
+        st.session_state.pop("_scan_unavailable", None)
     if st.session_state.get("_scan_unavailable"):
         st.warning(t(st.session_state["_scan_unavailable"]))
         if st.button(t("Use manual entry")):
@@ -231,8 +246,8 @@ if _view == "ocr":
                     for label, amt in groups:
                         tx_ids[label] = db.add_transaction(uid, merchant, tx_date, amt, cats[label],
                                                            is_manual=False, receipt_id=rid)
-                    for name, amt, label in item_rows:
-                        db.add_item(uid, tx_ids[label], rid, name, amt, cats[label])
+                    for name, amt, label, note in item_rows:
+                        db.add_item(uid, tx_ids[label], rid, name, amt, cats[label], note=note)
                     msg = t("{n} transactions saved with {m} items.", n=len(groups), m=len(item_rows))
                 else:
                     parts = rows if rows is not None else [(cat_label, amount)]

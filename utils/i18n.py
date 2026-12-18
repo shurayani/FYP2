@@ -1037,3 +1037,9 @@ MS.update({"{n} reactivation request(s)": "{n} permintaan aktif semula",
            "Answer them in Admin Panel → Accounts.": "Jawab di Panel Admin → Akaun.", "Refresh": "Muat semula",
            "The request could not be sent to the administrator. Please try again later.":
                "Permintaan tidak dapat dihantar kepada pentadbir. Sila cuba lagi kemudian."})
+MS.update({"Your note": "Nota anda", "IPECS": "IPECS",
+           "Discount {d} (price {p})": "Diskaun {d} (harga {p})",
+           "What the item really is, e.g. 'overnight pads' for a short or unclear name. IPECS learns from it when the model is retrained.":
+               "Apa sebenarnya item ini, cth. 'tuala wanita malam' untuk nama yang pendek atau kurang jelas. IPECS belajar daripadanya apabila model dilatih semula.",
+           "Tip: if an item name is short or unclear, write what it is in Your note. IPECS remembers your category for that item next time.":
+               "Tip: jika nama item pendek atau kurang jelas, tulis apa item itu dalam Nota anda. IPECS ingat kategori anda untuk item itu pada kali seterusnya."})

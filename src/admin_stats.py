@@ -135,9 +135,12 @@ def training_examples():
                                           eq={"is_deleted": 0})
                          if r.get("predicted_category_id") and r["category_id"] != r["predicted_category_id"]
                          and r["category_id"] in names]
-            items = [{"text": r["item_name"], "category": names[r["category_id"]]}
-                     for r in _select(client, "transaction_items", "item_name,category_id", eq={"is_deleted": 0})
-                     if r["category_id"] in names]
+            try:
+                rows = _select(client, "transaction_items", "item_name,note,category_id", eq={"is_deleted": 0})
+            except Exception:                         # Supabase without the note column yet
+                rows = _select(client, "transaction_items", "item_name,category_id", eq={"is_deleted": 0})
+            items = [{"text": f"{r['item_name']} {r.get('note') or ''}".strip(), "category": names[r["category_id"]]}
+                     for r in rows if r["category_id"] in names]
             return merchants, items
         except Exception:
             pass

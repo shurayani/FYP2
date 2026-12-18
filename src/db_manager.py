@@ -122,6 +122,7 @@ CREATE TABLE IF NOT EXISTS transaction_items (
     item_name TEXT NOT NULL,
     amount REAL NOT NULL,
     category_id TEXT NOT NULL REFERENCES categories(id),
+    note TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     is_deleted INTEGER NOT NULL DEFAULT 0
@@ -219,6 +220,9 @@ def _migrate_v23(c):
     cols = [r[1] for r in c.execute("PRAGMA table_info(transactions)").fetchall()]
     if "predicted_category_id" not in cols:
         c.execute("ALTER TABLE transactions ADD COLUMN predicted_category_id TEXT")
+    icols = [r[1] for r in c.execute("PRAGMA table_info(transaction_items)").fetchall()]
+    if icols and "note" not in icols:                 # the user's own note on a receipt item
+        c.execute("ALTER TABLE transaction_items ADD COLUMN note TEXT")
     c.executescript("""
 CREATE TABLE IF NOT EXISTS recurring_bills (
     id TEXT PRIMARY KEY,
@@ -886,12 +890,14 @@ def mark_sync_entry(user_id, table, record_id, status, remote_updated_at=None, r
 
 
 # --------------------------------------------------------------------------- TRANSACTION ITEMS (item-level records)
-def add_item(user_id, transaction_id, receipt_id, name, amount, category_id):
+def add_item(user_id, transaction_id, receipt_id, name, amount, category_id, note=None):
     iid, ts = new_id(), now()
+    note = (str(note).strip()[:120] or None) if note else None
     with get_conn() as c:
         _insert(c, "transaction_items", dict(id=iid, user_id=user_id, transaction_id=transaction_id,
                                              receipt_id=receipt_id, item_name=name.strip()[:80], amount=float(amount),
-                                             category_id=category_id, created_at=ts, updated_at=ts, is_deleted=0), user_id)
+                                             category_id=category_id, note=note,
+                                             created_at=ts, updated_at=ts, is_deleted=0), user_id)
     return iid
 
 
@@ -996,7 +1002,8 @@ def correction_examples():
             WHERE t.is_deleted=0 AND c.is_system=1 AND t.predicted_category_id IS NOT NULL
               AND t.category_id<>t.predicted_category_id"""))
         items = _rows(c.execute("""
-            SELECT i.item_name AS text, c.category_name AS category FROM transaction_items i
+            SELECT TRIM(i.item_name || ' ' || COALESCE(i.note, '')) AS text, c.category_name AS category
+            FROM transaction_items i
             JOIN categories c ON c.id=i.category_id WHERE i.is_deleted=0 AND c.is_system=1"""))
     return merchants, items
 

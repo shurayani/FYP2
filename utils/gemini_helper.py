@@ -129,7 +129,7 @@ def extract_receipt_fields(jpeg_bytes: bytes, categories=None) -> dict:
               '"merchant" (store name, string), "date_text" (the receipt date exactly as printed, string), '
               '"date" (YYYY-MM-DD; Malaysian receipts print DD/MM/YYYY, so 04/10/2026 is 4 October 2026), '
               '"amount" (the FINAL amount actually paid in MYR, after any discount or voucher, number), '
-              '"items" (array of purchased line items, each {"name": string, "amount": number (line total in MYR), '
+              '"items" (array of purchased line items, each {"name": string, "amount": number (line total in MYR as printed, BEFORE any discount on that item), "discount": number (a discount or promotion printed for THIS item, as a positive number; 0 if none), '
               '"category": string}). '
               + (f"Choose each item's category from exactly this list: [{cats}]. " if cats else "")
               + "Choose the category by what the ITEM is, not by the type of shop (e.g. bread bought at a petrol "

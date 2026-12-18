@@ -139,7 +139,14 @@ def validate_items(items, allowed):
         cat = lookup.get(str(it.get("category") or "").strip().lower())
         if not re.search(r"[A-Za-z]{3,}", name):      # only a code / number: any category would be a guess
             cat = None
-        out.append({"name": name, "amount": round(amt, 2), "category": cat})
+        try:
+            disc = abs(float(str(it.get("discount") or 0).replace("RM", "").replace(",", "").strip()))
+        except (TypeError, ValueError):
+            disc = 0.0
+        row = {"name": name, "amount": round(amt, 2), "category": cat}
+        if 0.005 < disc < amt:                        # an item discount: the item costs the price minus the discount
+            row.update(amount=round(amt - disc, 2), price=round(amt, 2), discount=round(disc, 2))
+        out.append(row)
     return out
 
 
