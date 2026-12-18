@@ -39,37 +39,56 @@ def _google_message(r) -> str:
     return " ".join(str(msg).split())[:220]
 
 
+def _body(model, parts, json_mode):
+    """Request body for one model. Gemini 3.x models "think" before answering (3.5 Flash defaults to MEDIUM),
+    which can take longer than the timeout for a receipt photo. Reading a receipt needs no reasoning, so
+    thinking is set to MINIMAL for 3.x models. Google also advises not to change temperature on 3.x."""
+    body = {"contents": [{"parts": parts}]}
+    cfg = {}
+    if json_mode:
+        cfg["responseMimeType"] = "application/json"            # JSON only
+    if model.startswith("gemini-3"):
+        cfg["thinkingConfig"] = {"thinkingLevel": "minimal"}
+    elif json_mode:
+        cfg["temperature"] = 0                                 # older models: same answer every time
+    if cfg:
+        body["generationConfig"] = cfg
+    return body
+
+
 def _call(parts, json_mode=False, timeout=None):
     if not GEMINI_API_KEY:
         raise NetworkError("GEMINI_API_KEY is not set")
-    body = {"contents": [{"parts": parts}]}
-    if json_mode:
-        body["generationConfig"] = {"responseMimeType": "application/json", "temperature": 0}   # JSON only; temperature 0 = same answer every time
-    # Retry plan: busy (HTTP 5xx) -> wait 1.5 s and try the same model again; quota (HTTP 429) -> skip to the
-    # backup model (GEMINI_FALLBACK_MODEL) if one is set; model retired (HTTP 404) -> try the reserve models.
+    wait = timeout or GEMINI_TIMEOUT
+    # Retry plan: busy (HTTP 5xx) -> wait 1.5 s and try the same model again; quota (429) or too slow (timeout)
+    # -> the backup model (GEMINI_FALLBACK_MODEL); model retired (404) -> the reserve models as well.
     plan = [GEMINI_MODEL, GEMINI_MODEL]
     if GEMINI_FALLBACK_MODEL and GEMINI_FALLBACK_MODEL != GEMINI_MODEL:
         plan.append(GEMINI_FALLBACK_MODEL)
     reserves = [m for m in GEMINI_RESERVE_MODELS if m not in plan]
     r = None
+    timed_out = False
     tried = []
     i = 0
     while i < len(plan):
         model = plan[i]
         if i == 1 and model == plan[0]:
-            if r.status_code in (404, 429):
+            if timed_out or r is None or r.status_code in (404, 429):
                 i += 1
-                continue                                  # retired or out of quota: the same model again will not help
+                continue                                  # retired, out of quota or too slow: go to the backup
             time.sleep(1.5)
+        tried.append(model)
         try:
-            r = requests.post(ENDPOINT.format(model=model), json=body,
+            r = requests.post(ENDPOINT.format(model=model), json=_body(model, parts, json_mode),
                               headers={"x-goog-api-key": GEMINI_API_KEY, "Content-Type": "application/json"},
-                              timeout=timeout or GEMINI_TIMEOUT)
+                              timeout=wait)
+            timed_out = False
         except requests.Timeout:
-            raise NetworkError(f"took longer than {timeout or GEMINI_TIMEOUT:g} s")
+            timed_out, r = True, None
+            i += 1
+            continue
         except requests.ConnectionError:
             raise NetworkError("could not connect to the Gemini server")
-        tried.append(model)
         if r.status_code == 404 and reserves:
             plan.extend(reserves)                         # the model was retired: fall through to the reserves
             reserves = []
@@ -78,6 +97,8 @@ def _call(parts, json_mode=False, timeout=None):
         i += 1
     global LAST_MODEL_USED
     LAST_MODEL_USED = tried[-1] if tried else GEMINI_MODEL
+    if r is None:
+        raise NetworkError(f"took longer than {wait:g} s (tried {', '.join(dict.fromkeys(tried))})")
     # Turn HTTP errors into three exception types. extract_receipt() catches all three and tells the user to use the Manual Data Form.
     if r.status_code == 200:
         pass

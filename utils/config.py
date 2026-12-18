@@ -94,8 +94,8 @@ _default_platform = "mobile" if os.getenv("IPECS_CLOUD", "").strip() == "1" else
 IS_MOBILE = os.getenv("IPECS_PLATFORM", _default_platform).strip().lower() == "mobile"
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
-GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "").strip()   # used when the main model is busy
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash").strip()
+GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite").strip()   # used when the main model is busy
 # Google retires old model names from time to time (HTTP 404 "no longer available"). If the chosen model is
 # gone, IPECS moves on to these, in order, so receipt scanning keeps working without a code change.
 GEMINI_RESERVE_MODELS = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"]
