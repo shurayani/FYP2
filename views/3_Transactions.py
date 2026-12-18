@@ -18,7 +18,9 @@ cats = ui.category_map(uid)
 labels = list(cats.keys())
 
 actions = ui.page_header(t("Transactions"), t("Everything you spent, newest first. Click a transaction to see its receipt."))
-with actions:
+from utils.config import IS_MOBILE
+if not IS_MOBILE:                      # on the phone Scan is the round button and Add is on Home
+  with actions:
     with st.container(horizontal=True, horizontal_alignment="right"):
         st.page_link("views/2_Receipts.py", label=t("Scan a receipt"), icon=":material/photo_camera:")
         if st.button(t("Add expense"), type="primary", icon=":material/add:", key="open_add"):

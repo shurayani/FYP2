@@ -21,16 +21,20 @@ _ACCOUNT_COLS = "id,username,email,role,is_active,created_at,updated_at"
 
 # ---------------------------------------------------------------- Supabase access (never raises)
 _conn = {"at": 0.0, "ok": False}
+_last_error = {}
 
 
 def _client():
     """Supabase client when configured and reachable, else None. The reachability check is remembered for
-    30 seconds, so one page of the Admin Panel does not test the connection again for every number."""
+    30 seconds, so one page of the Admin Panel does not test the connection again for every number.
+    On the hosted server (IPECS_CLOUD) the internet test is skipped: the server is always online."""
     import time
     try:
-        from src import sync_manager
+        from src import cloud_mode, sync_manager
         if not sync_manager.is_configured():
             return None
+        if cloud_mode.enabled():
+            return sync_manager.get_client()
         if time.time() - _conn["at"] > 30:
             _conn.update(at=time.time(), ok=bool(sync_manager.check_connection()[0]))
         return sync_manager.get_client() if _conn["ok"] else None
@@ -95,9 +99,22 @@ def _write_status(user_id, active: bool, client=None):
             db.apply_remote_row("users", row)
             db.mark_sync_entry(user_id, "users", user_id, "synced", remote_updated_at=ts, local_updated_at=ts,
                                operation="update")
-        else:                                      # offline: normal local change, sent at the next sync
+        else:                                      # direct write failed: normal local change, then the usual push
             db.update_user(user_id, is_active=int(active))
+            sent = _push_user(user_id)
     return sent
+
+
+def _push_user(user_id) -> bool:
+    """Send this user's pending changes (here: the account row) with the normal sync. True when nothing is left."""
+    try:
+        from src import sync_manager
+        if not sync_manager.is_configured():
+            return False
+        sync_manager.push_pending(user_id, {"pushed": 0, "pulled": 0, "conflicts": []})
+        return not any(e["table_name"] == "users" for e in db.get_sync_entries(user_id, "pending"))
+    except Exception:
+        return False
 
 
 def set_active(user_id, active: bool) -> bool:
@@ -186,14 +203,18 @@ def request_reactivation(user_id, username, message="") -> bool:
     ts = _now()
     if has_open_request(user_id):
         return True
+    _last_error.pop("request", None)
     client = _client()
     if client is not None:
         try:
             client.table("reactivation_requests").insert(dict(id=db.new_id(), user_id=user_id, username=username,
                                                               message=msg, status="pending", created_at=ts)).execute()
             return True
-        except Exception:
-            pass                                   # table missing (SQL patch not run) -> keep it on this device
+        except Exception as e:
+            _last_error["request"] = str(e)[:200]  # e.g. table missing: supabase_patch_admin.sql not run
+    from src import cloud_mode
+    if cloud_mode.enabled():                       # hosted: the server disk is temporary, the admin would never see it
+        return False
     with db.get_conn() as c:
         _local_requests_table(c)
         c.execute("INSERT INTO reactivation_requests (id, user_id, username, message, status, created_at)"

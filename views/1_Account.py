@@ -68,9 +68,9 @@ if not user:
                         note = st.text_area(t("Message to the administrator (optional)"), max_chars=300,
                                             placeholder=t("e.g. I deactivated it by mistake."), key="deact_note")
                         if st.button(t("Request reactivation"), type="primary", width="stretch", key="deact_req"):
-                            admin_accounts.request_reactivation(deact["id"], deact["username"], note)
-                            st.success(t("Request sent. The administrator will see it in the Admin Panel."))
-                            st.rerun()
+                            if admin_accounts.request_reactivation(deact["id"], deact["username"], note):
+                                st.rerun()
+                            st.error(t("The request could not be sent to the administrator. Please try again later."))
             with st.container(horizontal=True, vertical_alignment="center", key="auth_q1"):
                 st.markdown(f"<span class='auth-q'>{t('New to IPECS?')}</span>", unsafe_allow_html=True)
                 st.button(t("Create an account"), on_click=_set_mode, args=("register",), type="tertiary", key="to_register")

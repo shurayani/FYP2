@@ -158,6 +158,7 @@ def gemini_test() -> dict:
     try:
         out["reply"] = (gemini_helper._call([{"text": "Reply with the single word OK."}], timeout=15) or "").strip()[:60]
         out["ok"] = True
+        out["model"] = gemini_helper.LAST_MODEL_USED   # the model that actually answered (may be a reserve)
     except Exception as e:
         out["error"] = str(e)[:200]
     out["seconds"] = round(time.time() - t0, 2)

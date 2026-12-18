@@ -73,6 +73,24 @@ def page_link(path, **kw):
     st.page_link(path, **kw)
 
 
+@st.fragment(run_every=20)
+def admin_watch():
+    """Admin sidebar: reactivation requests, checked in Supabase every 20 seconds while the app is open.
+    A new request pops up as a notification without the admin pressing anything."""
+    from src import admin_accounts
+    reqs = admin_accounts.list_requests("pending")
+    seen = st.session_state.setdefault("_req_seen", {r["id"] for r in reqs})
+    new = [r for r in reqs if r["id"] not in seen]
+    for r in new:
+        st.toast(t("{u} asks to be reactivated", u=r["username"]), icon=":material/person_alert:")
+    st.session_state["_req_seen"] = seen | {r["id"] for r in reqs}
+    if reqs:
+        st.markdown(f"<div class='side-card'><div class='side-status'><i style='background:#D08A00'></i>"
+                    f"{ui._esc(t('{n} reactivation request(s)', n=len(reqs)))}</div>"
+                    f"<div class='ss-sub'>{ui._esc(t('Answer them in Admin Panel → Accounts.'))}</div></div>",
+                    unsafe_allow_html=True)
+
+
 def mobile_home(user, hello, total, budget_total, pct, safe_today, all_tx, owed, owed_total, active_alerts, budget_left=0.0, days_left=1):
     """Home of the mobile version, laid out like a banking app: greeting, the month in one green card, four quick
     actions, what needs attention, the latest transactions."""
@@ -94,17 +112,20 @@ def mobile_home(user, hello, total, budget_total, pct, safe_today, all_tx, owed,
                  + "</div></div>", "views/5_Budget.py")
     lang = st.session_state.get("lang", "en")
     # shortcuts to everything that is not in the bottom bar (Scan already is the round button there)
+    # four shortcuts drawn as HTML tiles (icon above, name under) with the usual invisible button on top
+    svg = {"add": "<path d='M12 5v14M5 12h14'/>",
+           "split": "<path d='M6 3v6a6 6 0 0 0 6 6h0a6 6 0 0 1 6 6M18 3v6a6 6 0 0 1-3 4.8'/><path d='M3 6l3-3 3 3M15 6l3-3 3 3'/>",
+           "bills": "<rect x='3' y='5' width='18' height='16' rx='2'/><path d='M3 10h18M8 3v4M16 3v4M12 14v3l2 1'/>",
+           "alerts": "<path d='M6 16V11a6 6 0 0 1 12 0v5l2 2H4z'/><path d='M10 21h4'/>"}
     with st.container(key="m_quick"):
-        for key, label, icon, page, state in [
-                ("add", t("Add"), "add", "views/2_Receipts.py", {"_view_rc_view": "manual", f"rc_view_{lang}": "manual"}),
-                ("split", t("Split bill"), "call_split", "views/3_Transactions.py", {"_view_tx_view": "split", f"tx_view_{lang}": "split"}),
-                ("bills", t("Bills"), "event_repeat", "views/3_Transactions.py", {"_view_tx_view": "bills", f"tx_view_{lang}": "bills"}),
-                ("alerts", t("Alerts"), "notifications", "views/7_Anomaly_Alerts.py", {})]:
-            with st.container(key=f"qa_{key}"):
-                if st.button(label, key=f"qa_btn_{key}", icon=f":material/{icon}:"):
-                    for k, v in state.items():
-                        st.session_state[k] = v
-                    st.switch_page(page)
+        for key, label, page, state in [
+                ("add", t("Add"), "views/2_Receipts.py", {"_view_rc_view": "manual", f"rc_view_{lang}": "manual"}),
+                ("split", t("Split bill"), "views/3_Transactions.py", {"_view_tx_view": "split", f"tx_view_{lang}": "split"}),
+                ("bills", t("Bills"), "views/3_Transactions.py", {"_view_tx_view": "bills", f"tx_view_{lang}": "bills"}),
+                ("alerts", t("Alerts"), "views/7_Anomaly_Alerts.py", {})]:
+            ui.link_tile(f"qa_{key}", f"<div class='qa'><span class='qa-ic'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' "
+                                      f"stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>{svg[key]}</svg></span>"
+                                      f"<span class='qa-lb'>{ui._esc(label)}</span></div>", page, state)
     st.markdown(f"<div class='m-note'>{ui._esc(t('Reports, forecasts and categories are in the laptop version of IPECS.'))}</div>",
                 unsafe_allow_html=True)
 
@@ -460,6 +481,8 @@ with (st.sidebar if user and not IS_MOBILE else st.container(key="nosidebar")):
                     unsafe_allow_html=True)
         if sync_page:
             nav_item(sync_page, t("Sync Status"))
+        if user["role"] == "admin":
+            admin_watch()
     if user and st.button(t("Log out"), width="stretch", icon=":material/logout:"):
         keep = {k: st.session_state.get(k) for k in ("lang_choice", "_lang_prev")}
         st.session_state.clear()

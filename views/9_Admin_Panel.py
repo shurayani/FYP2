@@ -169,7 +169,12 @@ if _view == "users":
                     st.session_state["adm_flash"] = t("Request from {u} rejected. The account stays deactivated.", u=r["username"])
                     st.rerun()
     with _box("users", t("Accounts"), t("Who can use IPECS. Deactivate an account that is misused, reset a password when someone is locked out, delete an account when the person asks for their data to be removed.")):
-        _source_note(src)
+        n1, n2 = st.columns([5, 1], vertical_alignment="center")
+        with n1:
+            _source_note(src)
+        if n2.button(t("Refresh"), icon=":material/refresh:", width="stretch", key="acc_refresh"):
+            admin_accounts.forget_connection()
+            st.rerun()
         q = st.text_input(t("Search users"), placeholder=t("Search by username or email"), label_visibility="collapsed")
         shown = [u for u in users if q.lower() in u["username"].lower() or q.lower() in (u["email"] or "").lower()]
         if not shown:

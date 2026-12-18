@@ -1033,3 +1033,7 @@ MS.update({
 })
 MS.update({"Reports, forecasts and categories are in the laptop version of IPECS.":
            "Laporan, ramalan dan kategori ada dalam versi laptop IPECS."})
+MS.update({"{n} reactivation request(s)": "{n} permintaan aktif semula",
+           "Answer them in Admin Panel → Accounts.": "Jawab di Panel Admin → Akaun.", "Refresh": "Muat semula",
+           "The request could not be sent to the administrator. Please try again later.":
+               "Permintaan tidak dapat dihantar kepada pentadbir. Sila cuba lagi kemudian."})
